@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Familie</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#E98A2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Familie">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <div><h1>Familie</h1><p id="date"></p></div>
+  <button id="account" aria-label="Konto">?</button>
+</header>
+<p id="banner" class="banner" hidden>Demo-Modus mit Beispielterminen – Google-Anmeldung folgt</p>
+<nav id="filters" class="filters" aria-label="Personen"></nav>
+<main id="view"></main>
+<button id="fab" class="fab" aria-label="Neuer Termin" hidden>+</button>
+<nav class="tabs" aria-label="Bereiche">
+  <button data-tab="kalender"><span>📅</span>Kalender</button>
+  <button data-tab="schule"><span>📚</span>Schule</button>
+  <button data-tab="essen"><span>🍝</span>Essen</button>
+  <button data-tab="pinnwand"><span>📌</span>Pinnwand</button>
+</nav>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

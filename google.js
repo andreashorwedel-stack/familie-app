@@ -1,0 +1,108 @@
+// Google-Anmeldung (Weiterleitung, funktioniert auch in der Home-Bildschirm-App) und Kalender-Zugriff.
+import { CLIENT_ID, SCOPES, CALENDARS, EXTRA_CALENDARS } from "./config.js";
+
+const KEY = "familie.auth";
+const API = "https://www.googleapis.com/calendar/v3";
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, "");
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; }
+}
+function save(a) {
+  try { a ? localStorage.setItem(KEY, JSON.stringify(a)) : localStorage.removeItem(KEY); } catch { /* egal */ }
+}
+
+/** Nach der Rückkehr von Google: Token aus der Adresse lesen. Gibt einen Fehlertext oder null zurück. */
+export function handleRedirect() {
+  if (!location.hash.includes("access_token") && !location.hash.includes("error=")) return null;
+  const p = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", redirectUri());
+  if (p.get("error")) return p.get("error");
+  const prev = load() || {};
+  save({ token: p.get("access_token"), exp: Date.now() + (Number(p.get("expires_in")) - 60) * 1000, email: prev.email || null });
+  return null;
+}
+
+export const configured = () => !!CLIENT_ID;
+export const auth = () => load();
+export const isValid = () => { const a = load(); return !!(a && a.token && a.exp > Date.now()); };
+export const wasSignedIn = () => !!load();
+
+/** Zur Google-Anmeldung. silent=true versucht es ohne Rückfrage (klappt, wenn man bei Google noch angemeldet ist). */
+export function signIn(silent = false) {
+  const a = load();
+  const p = new URLSearchParams({
+    client_id: CLIENT_ID, redirect_uri: redirectUri(), response_type: "token", scope: SCOPES,
+    include_granted_scopes: "true", prompt: silent ? "none" : "select_account",
+  });
+  if (a && a.email) p.set("login_hint", a.email);
+  location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + p);
+}
+
+export function signOut() { save(null); }
+
+async function api(path, opts = {}) {
+  const a = load();
+  const r = await fetch(API + path, {
+    ...opts,
+    headers: { Authorization: "Bearer " + a.token, "Content-Type": "application/json", ...(opts.headers || {}) },
+  });
+  if (r.status === 401) { const x = load(); if (x) { x.exp = 0; save(x); } throw new Error("auth"); }
+  if (!r.ok) throw new Error(`Google meldet Fehler ${r.status}`);
+  return r.status === 204 ? null : r.json();
+}
+
+async function hash(s) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
+
+/** Welche Familienkalender sieht dieses Konto, und wo darf es schreiben? */
+export async function resolveCalendars() {
+  const me = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + load().token } })
+    .then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  if (me.email) { const a = load(); a.email = me.email; save(a); }
+  const list = await api("/users/me/calendarList?maxResults=250");
+  const family = [];
+  const extra = {};
+  const names = {};
+  for (const c of list.items || []) {
+    const persons = CALENDARS[await hash(c.id)];
+    const canWrite = c.accessRole === "owner" || c.accessRole === "writer";
+    if (persons) {
+      family.push({ id: c.id, persons, canWrite });
+      if (persons.length === 1) names[persons[0]] = (c.summary || "").trim();
+    }
+    const name = (c.summaryOverride || c.summary || "").trim().toLowerCase();
+    for (const [k, names] of Object.entries(EXTRA_CALENDARS)) if (names.includes(name)) extra[k] = c.id;
+  }
+  return { family, extra, names, email: me.email || null };
+}
+
+const toRaw = (ev, calId, persons) => {
+  const allDay = !!ev.start.date;
+  const start = allDay ? new Date(ev.start.date + "T00:00:00") : new Date(ev.start.dateTime);
+  const end = allDay ? new Date(ev.end.date + "T00:00:00") : new Date(ev.end.dateTime);
+  return { id: ev.id, calId, title: ev.summary || "", start, end, allDay, persons, location: ev.location, description: ev.description };
+};
+
+export async function listEvents(calId, from, to, persons) {
+  const out = [];
+  let pageToken = "";
+  do {
+    const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "2500" });
+    if (pageToken) q.set("pageToken", pageToken);
+    const r = await api(`/calendars/${encodeURIComponent(calId)}/events?` + q);
+    for (const ev of r.items || []) if (ev.status !== "cancelled" && ev.start) out.push(toRaw(ev, calId, persons));
+    pageToken = r.nextPageToken || "";
+  } while (pageToken);
+  return out;
+}
+
+export async function insertEvent(calId, body) {
+  return api(`/calendars/${encodeURIComponent(calId)}/events`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function deleteEvent(calId, id) {
+  return api(`/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

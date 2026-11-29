@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Familienkalender Test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#E98A2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Familie">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<style>
+  :root{--bg:#FCFBF9;--panel:#fff;--ink:#1D222B;--muted:#6B6F78;--line:#E7E2DA;--band:#E98A2E;--ok:#16A34A;--bad:#C81E1E;--soft:#FDF0E3}
+  @media (prefers-color-scheme: dark){:root{--bg:#16191E;--panel:#1E2228;--ink:#ECEAE6;--muted:#9CA0A8;--line:#2C3138;--soft:#2A2119}}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--band);color:#fff;padding:calc(env(safe-area-inset-top) + 18px) 20px 18px}
+  header h1{margin:0;font-size:28px}
+  header p{margin:2px 0 0;opacity:.9}
+  main{padding:16px 16px calc(env(safe-area-inset-bottom) + 24px);display:grid;gap:14px;max-width:640px;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .big{font-size:22px;font-weight:700}
+  .ok{color:var(--ok)} .bad{color:var(--bad)}
+  ol{margin:8px 0 0;padding-left:22px} li{margin:4px 0}
+  button{font:inherit;font-weight:600;font-size:18px;width:100%;padding:14px;border:0;border-radius:12px;background:var(--band);color:#fff}
+  button.sec{background:var(--soft);color:var(--ink)}
+  .ev{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .ev:first-of-type{border-top:0}
+  .t{width:52px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .dot{width:11px;height:11px;border-radius:50%;flex:none}
+  .car{margin-left:auto;font-size:13px;background:var(--soft);padding:2px 8px;border-radius:20px}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px} dt{color:var(--muted)} dd{margin:0;word-break:break-all}
+  #msg{color:var(--muted);font-size:14px;margin-top:8px;min-height:1em}
+</style>
+</head>
+<body>
+<header><h1>Familie</h1><p id="today"></p></header>
+<main>
+  <section class="card">
+    <h2>Vollbild-Test</h2>
+    <div id="mode" class="big"></div>
+    <div id="howto"></div>
+  </section>
+
+  <section class="card">
+    <h2>Benachrichtigung testen</h2>
+    <button id="notify">Test-Erinnerung in 5 Sekunden</button>
+    <div id="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>So könnte „Heute" aussehen (Beispiel)</h2>
+    <div class="ev"><span class="t">15:30</span><span class="dot" style="background:#16A34A"></span>Schwimmkurs<span class="car">🚗 Oma</span></div>
+    <div class="ev"><span class="t">17:00</span><span class="dot" style="background:#8B5CF6"></span>Training<span class="car">🚗 Papa</span></div>
+                  </section>
+
+  <section class="card">
+    <h2>Geräte-Info (für mich)</h2>
+    <dl id="info"></dl>
+    <button class="sec" id="copy" style="margin-top:12px">Info kopieren</button>
+  </section>
+</main>
+<script>
+const standalone = window.matchMedia("(display-mode: standalone)").matches
+  || window.matchMedia("(display-mode: fullscreen)").matches
+  || window.navigator.standalone === true;
+const ua = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const iosVer = (ua.match(/OS (\d+)_(\d+)/) || []).slice(1).join(".");
+document.getElementById("today").textContent = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+
+const mode = document.getElementById("mode"), howto = document.getElementById("howto");
+if (standalone) {
+  mode.innerHTML = '<span class="ok">✓ Läuft als App im Vollbild</span>';
+  howto.innerHTML = "<p>Keine Browserleiste. So würde die Familien-App laufen.</p>";
+} else {
+  mode.innerHTML = '<span class="bad">✗ Läuft noch im Browser</span>';
+  howto.innerHTML = isIOS
+    ? "<ol><li>Unten auf <b>Teilen</b> (Quadrat mit Pfeil) tippen</li><li><b>Zum Home-Bildschirm</b> wählen</li><li>Die App über das neue Symbol öffnen</li></ol><p>Wichtig: in <b>Safari</b> öffnen.</p>"
+    : "<ol><li>Oben rechts auf <b>⋮</b> tippen</li><li><b>App installieren</b> oder <b>Zum Startbildschirm hinzufügen</b></li><li>Die App über das neue Symbol öffnen</li></ol><p>Wichtig: in <b>Chrome</b> öffnen.</p>";
+}
+
+let reg = null;
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => reg = r);
+
+const msg = document.getElementById("msg");
+document.getElementById("notify").onclick = async () => {
+  if (!("Notification" in window)) {
+    msg.textContent = isIOS && !standalone ? "Auf dem iPhone gehen Erinnerungen erst, wenn die App auf dem Home-Bildschirm liegt." : "Dieses Gerät unterstützt keine Benachrichtigungen.";
+    return;
+  }
+  const p = await Notification.requestPermission();
+  if (p !== "granted") { msg.textContent = "Benachrichtigungen wurden nicht erlaubt (in den Einstellungen änderbar)."; return; }
+  msg.textContent = "Erlaubt ✓ – Erinnerung kommt in 5 Sekunden. Du kannst die App jetzt schließen.";
+  setTimeout(async () => {
+    const r = reg || await navigator.serviceWorker.ready;
+    r.showNotification("Fahrdienst morgen", { body: "17:00 Training · 🚗 Papa", icon: "../icon-192.png", badge: "../icon-192.png" });
+  }, 5000);
+};
+
+const info = {
+  "Modus": standalone ? "App (standalone)" : "Browser",
+  "System": isIOS ? "iOS " + (iosVer || "?") : (ua.match(/Android [\d.]+/) || ["?"])[0],
+  "Bildschirm": `${screen.width}×${screen.height} @${devicePixelRatio}x`,
+  "Fenster": `${innerWidth}×${innerHeight}`,
+  "Benachrichtigung": "Notification" in window ? Notification.permission : "nicht verfügbar",
+  "Push": "PushManager" in window ? "verfügbar" : "nicht verfügbar",
+};
+document.getElementById("info").innerHTML = Object.entries(info).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+document.getElementById("copy").onclick = () => {
+  const t = Object.entries(info).map(([k, v]) => `${k}: ${v}`).join("\n");
+  navigator.clipboard?.writeText(t).then(() => msg.textContent = "Info kopiert – einfach im Chat einfügen.", () => {});
+};
+</script>
+</body>
+</html>

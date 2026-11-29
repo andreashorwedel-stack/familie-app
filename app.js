@@ -1,0 +1,353 @@
+import { PERSONS, PARENTS, EXTRA_DRIVERS } from "./config.js";
+import * as G from "./google.js";
+import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
+import { demoEvents, demoMeals } from "./demo.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const fmtDay = d => `${WD[d.getDay()]}, ${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}`;
+const fmtTime = d => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const store = {
+  get(k, def) { try { const v = localStorage.getItem("familie." + k); return v == null ? def : JSON.parse(v); } catch { return def; } },
+  set(k, v) { try { localStorage.setItem("familie." + k, JSON.stringify(v)); } catch { /* egal */ } },
+};
+
+// Namen aus den Google-Kalendern (auf dem Gerät gemerkt, nicht im öffentlichen Code)
+const names = store.get("names", {});
+const nameOf = p => names[p] || PERSONS[p].name;
+const drivers = () => [...PARENTS.map(nameOf), ...EXTRA_DRIVERS];
+
+const state = {
+  mode: "loading",      // loading | demo | signin | live | error
+  error: null,
+  cals: { family: [], extra: {} },
+  events: [], meals: [],
+  days: 28,
+  filter: store.get("filter", null), // null = alle, sonst Personen-Index
+  tab: store.get("tab", "kalender"),
+  loadedAt: 0,
+};
+
+// ---------- Laden ----------
+
+async function loadData() {
+  const today = startOfDay(new Date());
+  const to = addDays(today, Math.max(state.days, 62));
+  if (state.mode === "demo") {
+    state.events = processEvents(demoEvents());
+    state.meals = demoMeals();
+    render();
+    return;
+  }
+  try {
+    if (!state.cals.family.length) {
+      state.cals = await G.resolveCalendars();
+      Object.assign(names, state.cals.names);
+      store.set("names", names);
+    }
+    if (!state.cals.family.length) { state.mode = "error"; state.error = "Mit diesem Google-Konto sind keine Familienkalender sichtbar."; render(); return; }
+    const raw = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, today, to, c.persons)))).flat();
+    state.events = processEvents(raw);
+    state.meals = state.cals.extra.meal
+      ? (await G.listEvents(state.cals.extra.meal, today, addDays(today, 21), [])).map(e => ({ date: startOfDay(e.start), title: e.title }))
+      : [];
+    state.mode = "live";
+    state.loadedAt = Date.now();
+  } catch (e) {
+    if (e.message === "auth") { G.signIn(true); return; }
+    state.mode = "error"; state.error = e.message;
+  }
+  render();
+}
+
+// ---------- Rechte ----------
+
+/** Kalender, in den ein Termin für diese Personen geschrieben wird – oder null, wenn nicht erlaubt. */
+function targetsFor(persons) {
+  if (state.mode === "demo") return persons.length ? ["demo"] : null;
+  const sorted = [...persons].sort((a, b) => a - b);
+  if (sorted.length > 1) {
+    const combo = state.cals.family.find(c => c.canWrite && c.persons.length === sorted.length && c.persons.every((p, i) => p === sorted[i]));
+    if (combo) return [combo.id];
+  }
+  const ids = sorted.map(p => state.cals.family.find(c => c.canWrite && c.persons.length === 1 && c.persons[0] === p)?.id);
+  return ids.length && ids.every(Boolean) ? ids : null;
+}
+const canWriteFor = p => !!targetsFor([p]);
+
+// ---------- Darstellung ----------
+
+function dots(persons) {
+  return `<span class="dots">${persons.map(p => `<i style="background:${PERSONS[p].color}"></i>`).join("")}</span>`;
+}
+
+function eventRow(e, day) {
+  const multi = +startOfDay(e.start) !== +lastDay(e);
+  const time = e.allDay || (multi && +startOfDay(e.start) !== +day) ? "ganzt." : fmtTime(e.start);
+  const who = e.persons.map(p => nameOf(p)).join(", ");
+  const until = multi ? ` <small>bis ${lastDay(e).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}</small>` : "";
+  return `<button class="ev ${e.kind}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">
+    <span class="t">${time}</span>${dots(e.persons)}
+    <span class="w"><b>${esc(e.title)}${e.location ? ` <small>(${esc(e.location)})</small>` : ""}</b>${until}<small>${esc(who)}</small></span>
+    ${e.driver ? `<span class="car">🚗 ${esc(e.driver)}</span>` : ""}
+  </button>`;
+}
+
+function filtered() {
+  return state.filter == null ? state.events : state.events.filter(e => e.persons.includes(state.filter) || e.persons.includes(0));
+}
+
+function viewCalendar() {
+  const today = startOfDay(new Date());
+  const hol = { ...holidays(today.getFullYear()), ...holidays(today.getFullYear() + 1) };
+  const evs = filtered();
+  let html = "";
+  for (let i = 0; i < state.days; i++) {
+    const d = addDays(today, i);
+    const list = evs.filter(e => occursOn(e, d));
+    const h = hol[dayKey(d)];
+    if (!list.length && !h && i > 1) continue;
+    const label = i === 0 ? "Heute" : i === 1 ? "Morgen" : WD[d.getDay()];
+    const we = d.getDay() === 0 || d.getDay() === 6;
+    html += `<section class="day ${i === 0 ? "today" : ""}">
+      <h3 class="${we || h ? "red" : ""}">${label}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span></h3>
+      ${list.length ? list.map(e => eventRow(e, d)).join("") : `<p class="empty">Nichts geplant</p>`}
+    </section>`;
+  }
+  html += `<button class="more" id="more">Weitere 4 Wochen anzeigen</button>`;
+  return html;
+}
+
+function viewSchool() {
+  const today = startOfDay(new Date());
+  const list = filtered().filter(e => e.kind !== "normal" && startOfDay(e.start) >= today);
+  if (!list.length) return `<div class="card"><p class="big">Nichts in Sicht 🎉</p><p class="muted">Keine Klassenarbeiten oder HÜs in den nächsten Wochen.</p></div>`;
+  return `<div class="card">${list.map(e => {
+    const n = Math.round((startOfDay(e.start) - today) / 864e5);
+    const when = n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} Tagen`;
+    return `<div class="school ${e.kind}">${dots(e.persons)}<span class="w"><b>${esc(e.title)}</b><small>${e.kind === "exam" ? "Klassenarbeit" : "HÜ"} · ${e.persons.map(p => nameOf(p)).join(", ")} · ${fmtDay(e.start)}</small></span><span class="n">${when}</span></div>`;
+  }).join("")}</div>`;
+}
+
+function viewMeals() {
+  const today = startOfDay(new Date());
+  if (!state.meals.length) return `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und trage Gerichte als ganztägige Termine ein. Dann erscheinen sie hier und auf dem Monitor.</p></div>`;
+  return `<div class="card">${Array.from({ length: 14 }, (_, i) => {
+    const d = addDays(today, i);
+    const m = state.meals.filter(x => +x.date === +d).map(x => x.title).join(" · ");
+    return `<div class="meal ${i === 0 ? "now" : ""}"><b>${i === 0 ? "Heute" : i === 1 ? "Morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + "."}</b><span>${esc(m || "–")}</span></div>`;
+  }).join("")}</div>`;
+}
+
+function viewNotes() {
+  return `<div class="card"><p class="big">Pinnwand kommt bald</p><p class="muted">In der nächsten Etappe: Zettel anheften und abhaken, „Fahrer gesucht“ und Essenswünsche – gemeinsam mit dem Monitor.</p></div>`;
+}
+
+function render() {
+  const today = new Date();
+  $("#date").textContent = fmtDay(today);
+  const a = G.auth();
+  $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
+  $("#banner").hidden = state.mode !== "demo";
+
+  // Filter-Chips
+  $("#filters").innerHTML = [`<button class="chip" aria-pressed="${state.filter == null}" data-f="">Alle</button>`]
+    .concat(PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" aria-pressed="${state.filter === i}" data-f="${i}"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`)).join("");
+
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === state.tab));
+  $("#fab").hidden = !(state.mode === "live" || state.mode === "demo");
+  $("#filters").hidden = !(state.mode === "live" || state.mode === "demo") || state.tab === "essen" || state.tab === "pinnwand";
+
+  const v = $("#view");
+  if (state.mode === "loading") { v.innerHTML = `<p class="muted center">Lade Kalender …</p>`; return; }
+  if (state.mode === "signin") {
+    v.innerHTML = `<div class="card center"><p class="big">Willkommen!</p><p class="muted">Melde dich mit deinem Google-Konto an. Du siehst dann den Familienkalender und kannst Termine eintragen – dort, wo du es auch in Google Kalender darfst.</p><button class="primary" id="signin">Mit Google anmelden</button></div>`;
+    return;
+  }
+  if (state.mode === "error") {
+    v.innerHTML = `<div class="card center"><p class="big">Das hat nicht geklappt</p><p class="muted">${esc(state.error)}</p><button class="primary" id="signin">Erneut anmelden</button></div>`;
+    return;
+  }
+  v.innerHTML = { kalender: viewCalendar, schule: viewSchool, essen: viewMeals, pinnwand: viewNotes }[state.tab]();
+}
+
+// ---------- Blätter (Details / Neuer Termin) ----------
+
+function openSheet(html) {
+  const s = $("#sheet");
+  s.innerHTML = `<div class="sheet-body">${html}</div>`;
+  s.hidden = false;
+  requestAnimationFrame(() => s.classList.add("open"));
+}
+function closeSheet() {
+  const s = $("#sheet");
+  s.classList.remove("open");
+  setTimeout(() => { s.hidden = true; s.innerHTML = ""; }, 200);
+}
+
+function showEvent(key) {
+  const [calId, id] = key.split("|");
+  const e = state.events.find(x => x.refs.some(r => r.calId === calId && r.id === id));
+  if (!e) return;
+  const multi = +startOfDay(e.start) !== +lastDay(e);
+  const when = e.allDay
+    ? (multi ? `${fmtDay(e.start)} bis ${fmtDay(lastDay(e))}` : `${fmtDay(e.start)}, ganztägig`)
+    : `${fmtDay(e.start)}, ${fmtTime(e.start)}–${fmtTime(e.end)}`;
+  const canDelete = state.mode === "demo" || e.refs.every(r => state.cals.family.find(c => c.id === r.calId)?.canWrite);
+  const desc = (e.description || "").replace(/<[^>]+>/g, " ").trim();
+  openSheet(`
+    <h2 class="${e.kind}">${esc(e.title)}</h2>
+    <p class="muted">${when}</p>
+    <p>${dots(e.persons)} ${e.persons.map(p => nameOf(p)).join(", ")}</p>
+    ${e.kind !== "normal" ? `<p class="tag ${e.kind}">${e.kind === "exam" ? "Klassenarbeit" : "HÜ"}</p>` : ""}
+    ${e.driver ? `<p><span class="car">🚗 ${esc(e.driver)}</span></p>` : ""}
+    ${e.location ? `<p>📍 ${esc(e.location)}</p>` : ""}
+    ${desc ? `<p class="muted pre">${esc(desc.slice(0, 400))}</p>` : ""}
+    <div class="actions">
+      ${canDelete ? `<button class="danger" id="del">Löschen</button>` : ""}
+      <button class="primary" data-close>Schließen</button>
+    </div>
+    <p class="muted small" id="delmsg"></p>`);
+  const del = $("#del");
+  if (del) del.onclick = async () => {
+    if (del.dataset.confirm !== "1") { del.dataset.confirm = "1"; del.textContent = "Wirklich löschen?"; return; }
+    if (state.mode === "demo") { state.events = state.events.filter(x => x !== e); closeSheet(); render(); return; }
+    del.disabled = true;
+    try {
+      for (const r of e.refs) await G.deleteEvent(r.calId, r.id);
+      closeSheet(); await loadData();
+    } catch (err) { $("#delmsg").textContent = "Löschen ging nicht: " + err.message; del.disabled = false; }
+  };
+}
+
+function showAdd(date = new Date()) {
+  const sel = new Set();
+  let driver = null, school = "normal";
+  const d = dayKey(date);
+  openSheet(`
+    <h2>Neuer Termin</h2>
+    <label for="f-title">Was?</label>
+    <input id="f-title" type="text" placeholder="z.B. Zahnarzt" autocomplete="off" enterkeyhint="done">
+    <label>Für wen?</label>
+    <div class="chips" id="f-persons">${PERSONS.map((p, i) => {
+      const ok = canWriteFor(i) || (i >= 5 && i <= 6 && targetsFor([5, 6]));
+      return `<button class="chip" data-p="${i}" aria-pressed="false" ${ok ? "" : "disabled"}><i style="background:${p.color}"></i>${nameOf(i)}${ok ? "" : " 🔒"}</button>`;
+    }).join("")}</div>
+    <p class="muted small">🔒 = dort darfst du nicht eintragen</p>
+    <div class="row">
+      <div><label for="f-date">Tag</label><input id="f-date" type="date" value="${d}"></div>
+      <div><label for="f-time">Uhrzeit</label><input id="f-time" type="time" value="16:00"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="f-allday"> ganztägig</label>
+    <label for="f-dur">Dauer</label>
+    <select id="f-dur"><option value="30">30 Minuten</option><option value="60" selected>1 Stunde</option><option value="90">1½ Stunden</option><option value="120">2 Stunden</option><option value="180">3 Stunden</option></select>
+    <label>Fahrdienst</label>
+    <div class="chips" id="f-driver"><button class="chip" data-d="" aria-pressed="true">niemand</button>${drivers().map(x => `<button class="chip" data-d="${x}" aria-pressed="false">🚗 ${x}</button>`).join("")}</div>
+    <label for="f-rep">Wiederholen</label>
+    <select id="f-rep"><option value="">nie</option><option value="RRULE:FREQ=WEEKLY">jede Woche</option><option value="RRULE:FREQ=WEEKLY;INTERVAL=2">alle 2 Wochen</option></select>
+    <label>Schule</label>
+    <div class="chips" id="f-school"><button class="chip" data-s="normal" aria-pressed="true">normal</button><button class="chip hw" data-s="homework" aria-pressed="false">HÜ</button><button class="chip ex" data-s="exam" aria-pressed="false">Klassenarbeit</button></div>
+    <p class="err" id="f-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="f-save">Speichern</button></div>`);
+
+  $("#f-persons").onclick = e => { const b = e.target.closest("[data-p]"); if (!b || b.disabled) return; const i = +b.dataset.p; sel.has(i) ? sel.delete(i) : sel.add(i); b.setAttribute("aria-pressed", sel.has(i)); };
+  $("#f-driver").onclick = e => { const b = e.target.closest("[data-d]"); if (!b) return; driver = b.dataset.d || null; document.querySelectorAll("#f-driver .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
+  $("#f-school").onclick = e => { const b = e.target.closest("[data-s]"); if (!b) return; school = b.dataset.s; document.querySelectorAll("#f-school .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
+  $("#f-allday").onchange = e => { $("#f-time").disabled = $("#f-dur").disabled = e.target.checked; };
+
+  $("#f-save").onclick = async () => {
+    const err = $("#f-err");
+    let title = $("#f-title").value.trim();
+    if (!title) { err.textContent = "Bitte einen Titel eingeben."; return; }
+    if (!sel.size) { err.textContent = "Bitte mindestens eine Person antippen."; return; }
+    const targets = targetsFor([...sel]);
+    if (!targets) { err.textContent = "Für diese Auswahl darfst du keinen Termin eintragen."; return; }
+    if (school === "exam") title = "Klassenarbeit " + title;
+    if (school === "homework" && !/\bHÜ\b/.test(title)) title += " HÜ";
+    const date = $("#f-date").value, allDay = $("#f-allday").checked, time = $("#f-time").value, dur = +$("#f-dur").value, rep = $("#f-rep").value;
+    const body = { summary: title };
+    if (driver) body.description = "🚗 " + driver;
+    if (allDay) {
+      const next = dayKey(addDays(new Date(date + "T00:00:00"), 1));
+      body.start = { date }; body.end = { date: next };
+    } else {
+      const s = new Date(`${date}T${time}:00`), en = new Date(+s + dur * 60e3);
+      const local = x => `${dayKey(x)}T${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}:00`;
+      body.start = { dateTime: local(s), timeZone: "Europe/Berlin" }; body.end = { dateTime: local(en), timeZone: "Europe/Berlin" };
+    }
+    if (rep) body.recurrence = [rep];
+    const btn = $("#f-save"); btn.disabled = true; btn.textContent = "Speichert …";
+    try {
+      if (state.mode === "demo") {
+        const s = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
+        const raw = [...sel].map(p => ({ id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, start: s, end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }));
+        state.events = processEvents([...state.events.map(e => ({ ...e })), ...raw]);
+      } else {
+        for (const t of targets) await G.insertEvent(t, body);
+        await loadData();
+      }
+      closeSheet(); render(); toast("Gespeichert ✓");
+    } catch (e) {
+      err.textContent = "Speichern ging nicht: " + e.message; btn.disabled = false; btn.textContent = "Speichern";
+    }
+  };
+}
+
+function toast(t) {
+  const el = $("#toast"); el.textContent = t; el.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2200);
+}
+
+function showAccount() {
+  const a = G.auth();
+  openSheet(`<h2>Konto</h2>
+    ${state.mode === "live" ? `<p>Angemeldet als <b>${esc(a?.email || "?")}</b></p>
+      <p class="muted">Du darfst eintragen bei: ${PERSONS.map((_, i) => i).filter(canWriteFor).map(nameOf).join(", ") || "niemandem"}</p>` :
+      `<p class="muted">${state.mode === "demo" ? "Demo-Modus: Die Google-Anmeldung ist noch nicht eingerichtet." : "Nicht angemeldet."}</p>`}
+    <div class="actions">
+      ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
+      <button class="primary" data-close>Schließen</button>
+    </div>
+    <p class="muted small">Familienkalender · Handy-App 0.1</p>`);
+  const so = $("#signout");
+  if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
+}
+
+// ---------- Ereignisse ----------
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
+  const f = t.closest("[data-f]");
+  if (f) { state.filter = f.dataset.f === "" ? null : +f.dataset.f; store.set("filter", state.filter); render(); return; }
+  const tab = t.closest(".tabs [data-tab]");
+  if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }
+  const ev = t.closest("[data-ev]");
+  if (ev) { showEvent(ev.dataset.ev); return; }
+  if (t.closest("#fab")) { showAdd(); return; }
+  if (t.closest("#more")) { state.days += 28; if (state.days > 62) loadData(); else render(); return; }
+  if (t.closest("#signin")) { G.signIn(false); return; }
+  if (t.closest("#account")) { showAccount(); return; }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.mode === "live" && Date.now() - state.loadedAt > 5 * 60e3) {
+    G.isValid() ? loadData() : G.signIn(true);
+  }
+});
+
+// ---------- Start ----------
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+const redirectError = G.handleRedirect();
+if (!G.configured()) {
+  state.mode = "demo"; loadData();
+} else if (G.isValid()) {
+  state.mode = "loading"; render(); loadData();
+} else if (G.wasSignedIn() && !redirectError) {
+  G.signIn(true);
+} else {
+  state.mode = "signin"; render();
+}
