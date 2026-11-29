@@ -1,7 +1,7 @@
 // Gemeinsamer Speicher für Pinnwand, Essenswünsche und Schuldaten (WebUntis).
 // Mit FIREBASE-Konfiguration: Firestore (alle Geräte gleich, offline-fähig, Rechte über Firebase-Regeln).
 // Ohne: Demo-Speicher nur auf diesem Gerät.
-import { FIREBASE } from "./config.js";
+import { FIREBASE, VAPID_KEY } from "./config.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const listeners = new Map(); // Sammlung -> Set(callback)
@@ -72,7 +72,7 @@ async function firebase(accessToken) {
     localStorage.setItem("familie.fbEmail", cred.user.email);
   }
   const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() }); // funktioniert auch offline
-  return { a, db, fs };
+  return { app, a, db, fs };
 }
 
 /** Startet den Speicher. accessToken nur für Firebase nötig. */
@@ -90,18 +90,35 @@ export async function init(accessToken, demo) {
 }
 
 /** Meldet sich für Änderungen an einer Sammlung an (notes, wishes, school). */
-export function watch(collection, cb) {
+const toItem = d => { const x = d.data(); return { id: d.id, ...x, createdAt: x.createdAt?.toMillis ? x.createdAt.toMillis() : x.createdAt }; };
+
+/** Sichtbar für Person p? visibleTo [0] = alle; ältere Zettel ohne Feld gelten als „alle“. */
+export const visibleFor = (x, p) => !x.visibleTo || x.visibleTo.includes(0) || x.visibleTo.includes(p);
+
+/**
+ * Meldet sich für Änderungen an einer Sammlung an (notes, wishes, school).
+ * onlyFor = Person: nur Einträge, die für alle oder für diese Person sichtbar sind (Kinder).
+ * Gibt eine Abmelde-Funktion zurück.
+ */
+export function watch(collection, cb, onlyFor = null) {
   if (!listeners.has(collection)) listeners.set(collection, new Set());
-  listeners.get(collection).add(cb);
-  if (backend === "demo" || !backend) { cb(demoRead(collection) || []); return; }
+  const wrapped = onlyFor == null ? cb : list => cb(list.filter(x => visibleFor(x, onlyFor)));
+  listeners.get(collection).add(wrapped);
+  const off = () => listeners.get(collection).delete(wrapped);
+  if (backend === "demo" || !backend) { wrapped(demoRead(collection) || []); return off; }
   const { db, fs } = backend;
-  fs.onSnapshot(fs.collection(db, collection), snap => {
-    const list = snap.docs.map(d => {
-      const x = d.data();
-      return { id: d.id, ...x, createdAt: x.createdAt?.toMillis ? x.createdAt.toMillis() : x.createdAt };
-    });
-    listeners.get(collection).forEach(f => f(list));
-  }, err => { console.warn("Firestore", collection, err.message); listeners.get(collection).forEach(f => f([], err)); });
+  const fail = err => { console.warn("Firestore", collection, err.message); cb([], err); };
+  if (onlyFor == null) {
+    const u = fs.onSnapshot(fs.collection(db, collection), snap => cb(snap.docs.map(toItem)), fail);
+    return () => { off(); u(); };
+  }
+  // Kinder: zwei Abfragen (für alle + für mich), die Firebase-Regeln erlauben genau das
+  const parts = [[], []];
+  const merge = () => { const m = new Map(); parts.flat().forEach(x => m.set(x.id, x)); cb([...m.values()]); };
+  const us = [0, onlyFor].map((v, i) => fs.onSnapshot(
+    fs.query(fs.collection(db, collection), fs.where("visibleTo", "array-contains", v)),
+    snap => { parts[i] = snap.docs.map(toItem); merge(); }, fail));
+  return () => { off(); us.forEach(u => u()); };
 }
 
 export const myEmail = () => backend && backend !== "demo" ? backend.a.currentUser?.email : "demo";
@@ -131,3 +148,23 @@ export async function remove(collection, id) {
   const { db, fs } = backend;
   await fs.deleteDoc(fs.doc(db, collection, id));
 }
+
+// ---------- Push-Nachrichten ----------
+
+/** Meldet dieses Handy für Push-Nachrichten an. Gibt eine Fehlermeldung oder null zurück. */
+export async function enablePush(person) {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return "Dieses Handy/dieser Browser kann keine Benachrichtigungen. Auf dem iPhone: App zuerst zum Home-Bildschirm hinzufügen.";
+  if (!backend || backend === "demo") return "Benachrichtigungen gehen erst, wenn der gemeinsame Speicher verbunden ist.";
+  if (!VAPID_KEY) return "Benachrichtigungen sind noch nicht eingerichtet (Schlüssel fehlt).";
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") return "Benachrichtigungen wurden nicht erlaubt. Das lässt sich in den Handy-Einstellungen für die App ändern.";
+  const reg = await navigator.serviceWorker.ready;
+  const msg = await import(SDK + "firebase-messaging.js");
+  const token = await msg.getToken(msg.getMessaging(backend.app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) return "Kein Push-Schlüssel erhalten.";
+  const { db, fs } = backend;
+  await fs.setDoc(fs.doc(db, "devices", token), { person, email: myEmail(), ua: navigator.userAgent.slice(0, 120), updatedAt: fs.serverTimestamp() });
+  localStorage.setItem("familie.pushToken", token);
+  return null;
+}
+export const pushEnabled = () => !!localStorage.getItem("familie.pushToken") && typeof Notification !== "undefined" && Notification.permission === "granted";

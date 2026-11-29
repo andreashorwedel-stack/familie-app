@@ -307,3 +307,4 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .note span.nt{font-size:16px;line-height:1.35;flex:1}
 .eachwahl{display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:3px;border-radius:12px;margin-top:10px}
 .eachwahl button{padding:9px 4px;font-size:14px}
+.pushrow{display:flex;align-items:center;gap:10px;justify-content:space-between}.pushrow span{font-size:15px}

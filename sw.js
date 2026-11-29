@@ -1,6 +1,6 @@
 // Service Worker: Die App startet auch ohne Netz.
 // Erst das Netz fragen (damit Updates sofort ankommen) – aber höchstens 3 Sekunden, sonst die gespeicherte Version.
-const CACHE = "familie-v25";
+const CACHE = "familie-v26";
 const FILES = ["./", "index.html", "style.css", "app.js", "config.js", "rules.js", "google.js", "demo.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(
@@ -21,7 +21,21 @@ self.addEventListener("fetch", e => {
       .catch(() => caches.match("./"))
   );
 });
+// Push-Nachricht (vom Abgleich über Firebase Cloud Messaging, nur Daten-Teil) anzeigen
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { data: { body: e.data && e.data.text() } }; }
+  const m = { ...(d.notification || {}), ...(d.data || {}) };
+  e.waitUntil(self.registration.showNotification(m.title || "Familie", {
+    body: m.body || "", icon: "icon-192.png", badge: "icon-192.png", tag: m.tag || undefined,
+    data: { url: "./" + (m.tab ? "?tab=" + m.tab : "") },
+  }));
+});
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow("./")));
+  const url = (e.notification.data && e.notification.data.url) || "./";
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then(cs => {
+    const c = cs[0];
+    return c ? c.navigate(url).then(w => (w || c).focus()) : self.clients.openWindow(url);
+  }));
 });

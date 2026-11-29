@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.9";
+const VERSION = "2.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -69,13 +69,32 @@ const canTick = n => isParent() || mine(n) || (n.forPersons || []).includes(me);
 const perPerson = n => (n.forPersons || []).length > 1 && n.each !== false;
 const canTickFor = (n, p) => isParent() || mine(n) || p === me;
 
+let unwatch = [];
 async function startShared() {
   if (shared.ready) return;
   shared.ready = true;
   try {
     await D.init(G.auth()?.token, state.mode === "demo");
-    for (const c of ["notes", "wishes", "school"]) D.watch(c, list => { shared[c] = list; if (state.tab !== "kalender") render(); });
+    watchShared();
   } catch (e) { shared.ready = false; shared.error = e.message; console.warn("Gemeinsamer Speicher:", e.message); render(); }
+}
+
+/** Kinder bekommen nur Zettel für alle oder für sich; Eltern alles. Neu starten, wenn sich „Wer bin ich“ ändert. */
+function watchShared() {
+  unwatch.forEach(u => u()); unwatch = [];
+  for (const c of ["notes", "wishes", "school"]) {
+    unwatch.push(D.watch(c, (list, err) => {
+      shared[c] = list; shared.error = err ? err.message : (c === "notes" ? null : shared.error);
+      if (c === "notes" && isParent()) backfillVisibility(list);
+      if (state.tab !== "kalender") render();
+    }, c === "notes" && !isParent() ? me : null));
+  }
+}
+
+/** Ältere Zettel bekommen das Sichtbarkeits-Feld (macht ein Eltern-Handy einmalig). */
+function backfillVisibility(list) {
+  list.filter(n => !n.visibleTo).forEach(n =>
+    D.update("notes", n.id, { visibleTo: n.forPersons?.length ? [...new Set([...n.forPersons, n.by])] : [0] }).catch(() => {}));
 }
 
 /** Beim ersten Start fragen, wer das Handy benutzt (für „von wem“ und die Eltern-Knöpfe). */
@@ -327,7 +346,12 @@ function showSettings(which = lage()) {
   const t = state.times[which];
   const opt = (v, l, d) => `<button class="opt" data-wrap="${v}" aria-pressed="${!!state.wrap[which] === v}"><b>${l}</b><small>${d}</small></button>`;
   const theme = store.get("theme", "auto");
+  const pushOn = D.pushEnabled();
   openSheet(`<h2>Einstellungen</h2>
+    <label>Benachrichtigungen</label>
+    <div class="pushrow"><span>${pushOn ? "✅ Auf diesem Handy an" : "Neue Zettel für dich, „Fahrer gesucht“ (Eltern) …"}</span>
+      <button class="mini" id="pushon">${pushOn ? "Neu anmelden" : "Einschalten"}</button></div>
+    <p class="err small" id="pusherr"></p>
     <label>Farbschema</label>
     <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
       `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
@@ -341,6 +365,15 @@ function showSettings(which = lage()) {
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  $("#pushon").onclick = async () => {
+    const b = $("#pushon"); b.disabled = true; b.textContent = "…";
+    if (me == null) { $("#pusherr").textContent = "Bitte zuerst unter „?“ auswählen, wer du bist."; b.disabled = false; b.textContent = "Einschalten"; return; }
+    try {
+      const err = await D.enablePush(me);
+      if (err) { $("#pusherr").textContent = err; b.disabled = false; b.textContent = "Einschalten"; }
+      else { toast("Benachrichtigungen an ✓"); showSettings(which); }
+    } catch (e) { $("#pusherr").textContent = "Ging nicht: " + e.message; b.disabled = false; b.textContent = "Einschalten"; }
+  };
   document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
     store.set("theme", b.dataset.themePick);
     applyTheme();
@@ -656,7 +689,7 @@ function addNoteSheet(kind) {
   openSheet(`<h2>${driver ? "🚗 Fahrer gesucht" : "Neuer Zettel"}</h2>
     <label for="n-text">${driver ? "Wohin und wann?" : "Was soll auf den Zettel?"}</label>
     <textarea id="n-text" rows="3" placeholder="${driver ? "z.B. Training Donnerstag 17:00, zurück 18:30" : "z.B. Zimmer aufräumen"}"></textarea>
-    ${driver ? "" : `<label>Für wen? <small>(optional – nur diese Personen und die Eltern können abhaken)</small></label>
+    ${driver ? "" : `<label>Für wen? <small>(optional – dann sehen und abhaken nur diese Personen und die Eltern, und sie bekommen eine Nachricht)</small></label>
     <div class="chips" id="n-for">${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-for="${i}" aria-pressed="false"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}</div>
     <div class="seg eachwahl" id="n-each" hidden><button data-each="1" aria-pressed="true">☑☑ Jeder einzeln</button><button data-each="0" aria-pressed="false">☑ Einer reicht</button></div>`}
     <p class="err" id="n-err"></p>
@@ -670,7 +703,10 @@ function addNoteSheet(kind) {
   $("#n-save").onclick = async () => {
     const text = $("#n-text").value.trim();
     if (!text) { $("#n-err").textContent = "Bitte etwas eingeben."; return; }
-    const extra = driver ? { driver: null } : forSel.size ? { forPersons: [...forSel].sort((a, b) => a - b), ...(forSel.size > 1 ? { each, doneFor: [] } : {}) } : {};
+    const fp = [...forSel].sort((a, b) => a - b);
+    const extra = driver ? { driver: null, visibleTo: [0] }
+      : fp.length ? { forPersons: fp, visibleTo: [...new Set([...fp, me])], ...(fp.length > 1 ? { each, doneFor: [] } : {}) }
+      : { visibleTo: [0] };
     try { await D.add("notes", { kind, text, by: me, done: false, ...extra }); closeSheet(); toast(driver ? "Anfrage angeheftet ✓" : "Angeheftet ✓"); }
     catch (e) { $("#n-err").textContent = "Ging nicht: " + e.message; }
   };
@@ -924,7 +960,7 @@ document.addEventListener("click", e => {
   const sel = t.closest("[data-sel]");
   if (sel) { state.selDay = new Date(sel.dataset.sel + "T00:00:00"); if (state.selDay.getMonth() !== state.anchor.getMonth()) state.anchor = monthStart(state.selDay); render(); return; }
   const meBtn = t.closest("[data-me]");
-  if (meBtn) { me = +meBtn.dataset.me; store.set("me", me); closeSheet(); render(); return; }
+  if (meBtn) { me = +meBtn.dataset.me; store.set("me", me); closeSheet(); if (shared.ready) watchShared(); render(); return; }
   const tt = t.closest("[data-tt]");
   if (tt) { state.ttKid = +tt.dataset.tt; render(); return; }
   const mealBtn = t.closest("[data-meal]");
@@ -1009,6 +1045,8 @@ document.addEventListener("visibilitychange", () => {
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
+const tabParam = new URLSearchParams(location.search).get("tab");
+if (tabParam && ["kalender", "schule", "essen", "pinnwand"].includes(tabParam)) { state.tab = tabParam; history.replaceState(null, "", location.pathname); }
 const redirectError = G.handleRedirect();
 if (!G.configured()) {
   state.mode = "demo"; loadData();

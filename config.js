@@ -29,6 +29,9 @@ export const PERSONS = [
 /** Spalten der Eltern (dürfen Fahrdienst übernehmen). */
 export const PARENTS = [1, 2];
 
+// Öffentlicher Web-Push-Schlüssel aus Firebase (Projekteinstellungen → Cloud Messaging → Web-Push-Zertifikate)
+export const VAPID_KEY = "";
+
 // Prüfsumme der Kalender-ID -> Spalten
 export const CALENDARS = {
   "3cc22d02c226a441e4e5443a": [0],
