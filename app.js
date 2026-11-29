@@ -3,7 +3,7 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 
-const VERSION = "0.5";
+const VERSION = "0.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -190,10 +190,7 @@ function filtered() {
 }
 
 function viewCalendar() {
-  const seg = `<div class="seg" role="tablist">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
-    .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>`;
-  const body = state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
-  return seg + body;
+  return state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
 }
 
 function holidaysAround(d) { return { ...holidays(d.getFullYear() - 1), ...holidays(d.getFullYear()), ...holidays(d.getFullYear() + 1) }; }
@@ -217,6 +214,27 @@ function viewList() {
   }
   html += `<button class="more" id="more">Weitere 4 Wochen anzeigen</button>`;
   return html;
+}
+
+/** Eine Zeile für alles: Ansicht, Blättern, Person. */
+function toolbar() {
+  const showNav = state.tab === "kalender" && state.calView !== "liste";
+  let title = "";
+  if (state.calView === "woche") title = `KW ${kw(mondayOf(state.anchor))}`;
+  if (state.calView === "monat") title = state.anchor.toLocaleDateString("de-DE", { month: "short" }).replace(".", "") + " " + String(state.anchor.getFullYear()).slice(2);
+  const f = state.filter;
+  const who = `<button class="who" id="who" aria-label="Person wählen">${f == null ? "Alle" : `<i style="background:${PERSONS[f].color}"></i>${esc(nameOf(f))}`} ▾</button>`;
+  const seg = state.tab === "kalender" ? `<div class="seg">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
+    .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>` : "";
+  const nav = showNav ? `<div class="nav"><button data-nav="-1" aria-label="Zurück">‹</button><button data-nav="0" class="ttl" title="Zu heute">${title}</button><button data-nav="1" aria-label="Weiter">›</button></div>` : "";
+  return seg + nav + who;
+}
+
+function chooseWho() {
+  openSheet(`<h2>Wen anzeigen?</h2><div class="chips">
+    <button class="chip" data-f="" aria-pressed="${state.filter == null}">Alle</button>
+    ${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-f="${i}" aria-pressed="${state.filter === i}"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}
+  </div><p class="muted small">Bei einer Person zeigen Woche und Monat nur Familie + diese Person – groß und gut lesbar.</p>`);
 }
 
 function navBar(title) {
@@ -317,14 +335,13 @@ function viewWeek() {
   const m = mondayOf(state.anchor);
   const end = addDays(m, 6);
   const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
-  return navBar(title) + grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), 4, true);
+  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), 4, true);
 }
 
 function viewMonth() {
   const ms = monthStart(state.anchor);
   const n = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate();
-  return navBar(ms.toLocaleDateString("de-DE", { month: "long", year: "numeric" })) +
-    grid(Array.from({ length: n }, (_, i) => addDays(ms, i)), 2, false);
+  return grid(Array.from({ length: n }, (_, i) => addDays(ms, i)), 2, false);
 }
 
 function showDay(key) {
@@ -368,15 +385,12 @@ function render() {
   $("#ver").textContent = "v" + VERSION;
   const a = G.auth();
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
-  const banner = $("#banner");
-  banner.hidden = !(state.mode === "demo" || state.offline || outbox.length);
-  if (state.mode === "demo") banner.textContent = "Demo – Beispieltermine bis zur Google-Anmeldung";
-  else if (state.offline) banner.textContent = `Offline – Stand ${state.savedAt ? new Date(state.savedAt).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "?"}` + (outbox.length ? ` · ${outbox.length} Termin(e) warten aufs Hochladen` : "");
-  else if (outbox.length) banner.textContent = `${outbox.length} Termin(e) warten aufs Hochladen`;
+  const badge = $("#badge");
+  const stand = state.savedAt ? new Date(state.savedAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+  badge.textContent = state.mode === "demo" ? "Demo" : state.offline ? `Offline · ${stand}` + (outbox.length ? ` · ⏳${outbox.length}` : "") : outbox.length ? `⏳${outbox.length}` : "";
+  badge.hidden = !badge.textContent;
 
-  // Filter-Chips
-  $("#filters").innerHTML = [`<button class="chip" aria-pressed="${state.filter == null}" data-f="">Alle</button>`]
-    .concat(PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" aria-pressed="${state.filter === i}" data-f="${i}"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`)).join("");
+  $("#filters").innerHTML = toolbar();
 
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === state.tab));
   $("#fab").hidden = !(state.mode === "live" || state.mode === "demo");
@@ -395,8 +409,19 @@ function render() {
   v.innerHTML = { kalender: viewCalendar, schule: viewSchool, essen: viewMeals, pinnwand: viewNotes }[state.tab]();
   // Monatsansicht: zur heutigen Zeile scrollen
   const g = v.querySelector(".pgrid"), t = g && g.querySelector(".prow.today");
+  fitGrid();
   if (t) g.scrollTop = Math.max(0, t.offsetTop - g.querySelector(".phead").offsetHeight - 4);
 }
+
+/** Die Tabelle bekommt genau den Platz zwischen Werkzeugzeile und unterer Leiste. */
+function fitGrid() {
+  const g = document.querySelector(".pgrid");
+  if (!g) return;
+  const top = g.getBoundingClientRect().top + window.scrollY;
+  const bottom = $(".tabs").offsetHeight;
+  g.style.maxHeight = Math.max(200, window.innerHeight - top - bottom - 8) + "px";
+}
+window.addEventListener("resize", () => { fitGrid(); });
 
 // ---------- Blätter (Details / Neuer Termin) ----------
 
@@ -552,7 +577,9 @@ function showAccount() {
   openSheet(`<h2>Konto</h2>
     ${state.mode === "live" ? `<p>Angemeldet als <b>${esc(a?.email || "?")}</b></p>
       <p class="muted">Du darfst eintragen bei: ${PERSONS.map((_, i) => i).filter(canWriteFor).map(nameOf).join(", ") || "niemandem"}</p>` :
-      `<p class="muted">${state.mode === "demo" ? "Demo-Modus: Die Google-Anmeldung ist noch nicht eingerichtet." : "Nicht angemeldet."}</p>`}
+      `<p class="muted">${state.mode === "demo" ? "Demo-Modus: Die Google-Anmeldung ist noch nicht eingerichtet. Du siehst Beispieltermine." : "Nicht angemeldet."}</p>`}
+    ${state.offline ? `<p class="muted">Offline: Du siehst den Stand von ${new Date(state.savedAt).toLocaleString("de-DE")}.</p>` : ""}
+    ${outbox.length ? `<p class="muted">⏳ ${outbox.length} Termin(e) warten aufs Hochladen.</p>` : ""}
     <div class="actions">
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
@@ -568,7 +595,8 @@ document.addEventListener("click", e => {
   const t = e.target;
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
   const f = t.closest("[data-f]");
-  if (f) { state.filter = f.dataset.f === "" ? null : +f.dataset.f; store.set("filter", state.filter); render(); return; }
+  if (f) { state.filter = f.dataset.f === "" ? null : +f.dataset.f; store.set("filter", state.filter); if (t.closest(".sheet")) closeSheet(); render(); return; }
+  if (t.closest("#who")) { chooseWho(); return; }
   const tab = t.closest(".tabs [data-tab]");
   if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }
   const cv = t.closest("[data-cv]");

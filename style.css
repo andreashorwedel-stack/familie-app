@@ -144,3 +144,24 @@ main{padding:8px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bo
   main{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
 }
 .band h1 small{font-size:11px;font-weight:500;opacity:.75;margin-left:2px}
+
+/* Werkzeugzeile: Ansicht · Blättern · Person in einer Zeile */
+.badge{font-size:11px;font-weight:700;background:rgba(255,255,255,.22);border-radius:20px;padding:2px 8px;white-space:nowrap}
+.toolbar{display:flex;align-items:center;gap:6px;padding:8px max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));max-width:none}
+.toolbar .seg{display:flex;flex:none;padding:2px;gap:2px;border-radius:10px}
+.toolbar .seg button{padding:6px 9px;font-size:13px;border-radius:8px}
+.toolbar .nav{display:flex;align-items:center;flex:1;min-width:0;justify-content:center}
+.toolbar .nav button{border:0;background:none;font-size:22px;line-height:1;padding:4px 8px;color:var(--ink)}
+.toolbar .nav .ttl{font-size:15px;font-weight:700;white-space:nowrap;flex:none;padding:4px 2px}
+.toolbar .nav button[data-nav]{padding:4px 6px}
+.who{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--line);background:var(--panel);border-radius:20px;padding:5px 10px;font-size:13px;font-weight:600;max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who i{width:9px;height:9px;border-radius:50%;flex:none}
+main{padding-top:2px}
+/* Quer: Kopfzeile und Werkzeugzeile teilen sich eine Zeile */
+@media (orientation: landscape) and (max-height: 520px) {
+  body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;align-items:center}
+  .band{grid-column:1;grid-row:1;position:static;padding-top:6px;padding-bottom:6px;border-radius:0 0 12px 0}
+  .band p{display:none}
+  .toolbar{grid-column:2;grid-row:1;padding-top:4px;padding-bottom:4px}
+  main{grid-column:1 / -1;grid-row:2;align-self:start;max-width:none;padding-top:4px}
+}
