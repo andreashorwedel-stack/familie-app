@@ -293,3 +293,9 @@ input,textarea{-webkit-user-select:text;user-select:text}
 
 /* Gewählte Option im Umschalter: hell = weiß, dunkel = warm getönt */
 .seg button[aria-pressed="true"]{background:var(--seg-on,var(--panel));color:var(--ink)}
+/* Zettel für bestimmte Personen */
+.nfor{font-size:13px;color:var(--muted)}
+.nfor b{font-weight:700}
+.ndone{font-size:13px;font-weight:600;color:var(--muted);text-decoration:none}
+.note.forme{outline:2.5px solid var(--c);outline-offset:-2.5px}
+.sheet label small{text-transform:none;letter-spacing:0;font-weight:500}

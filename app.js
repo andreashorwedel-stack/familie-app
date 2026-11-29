@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.7";
+const VERSION = "1.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -63,6 +63,8 @@ let me = store.get("me", null);          // Personen-Spalte des Nutzers
 const isParent = () => PARENTS.includes(me);
 const mine = x => state.mode === "demo" ? x.by === me : x.byEmail === D.myEmail();
 const canEditItem = x => isParent() || mine(x);
+/** Abhaken: Eltern, Ersteller und – bei Zetteln „für“ jemanden – diese Personen */
+const canTick = n => isParent() || mine(n) || (n.forPersons || []).includes(me);
 
 async function startShared() {
   if (shared.ready) return;
@@ -630,9 +632,11 @@ function viewNotes() {
       </div>`).join("")}</div>`;
   }
   html += notes.length ? `<div class="notes">${notes.map((n, i) => `
-    <div class="note ${n.done ? "done" : ""}" style="--c:${PERSONS[n.by]?.color || "#888"};--r:${[-1.2, .8, -.4, 1][i % 4]}deg">
-      <button class="nt" ${canEditItem(n) ? `data-togglenote="${n.id}"` : "disabled"}>${esc(n.text)}</button>
-      <span class="nby"><i></i>${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Zettel abnehmen">✕</button>` : ""}</span>
+    <div class="note ${n.done ? "done" : ""} ${(n.forPersons || []).includes(me) && !n.done ? "forme" : ""}" style="--c:${PERSONS[(n.forPersons || [])[0] ?? n.by]?.color || "#888"};--r:${[-1.2, .8, -.4, 1][i % 4]}deg">
+      ${(n.forPersons || []).length ? `<span class="nfor">für ${n.forPersons.map(p => `<b style="color:${PERSONS[p].color}">${esc(nameOf(p))}</b>`).join(", ")}</span>` : ""}
+      <button class="nt" ${canTick(n) ? `data-togglenote="${n.id}"` : "disabled"}>${esc(n.text)}</button>
+      ${n.done && n.doneBy != null ? `<span class="ndone">✓ erledigt von ${esc(nameOf(n.doneBy))}</span>` : ""}
+      <span class="nby"><i style="background:${PERSONS[n.by]?.color || "#888"}"></i>von ${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Zettel abnehmen">✕</button>` : ""}</span>
     </div>`).join("")}</div>` : `<div class="card"><p class="muted">Die Pinnwand ist leer.</p></div>`;
   if (isParent() && notes.some(n => n.done)) html += `<button class="more" id="cleardone">Erledigte abnehmen</button>`;
   if (shared.error) html += `<p class="err center">Pinnwand nicht erreichbar: ${esc(shared.error)}</p>`;
@@ -643,13 +647,19 @@ function addNoteSheet(kind) {
   const driver = kind === "driver";
   openSheet(`<h2>${driver ? "🚗 Fahrer gesucht" : "Neuer Zettel"}</h2>
     <label for="n-text">${driver ? "Wohin und wann?" : "Was soll auf den Zettel?"}</label>
-    <textarea id="n-text" rows="3" placeholder="${driver ? "z.B. Training Donnerstag 17:00, zurück 18:30" : "z.B. Elternbrief unterschreiben"}"></textarea>
+    <textarea id="n-text" rows="3" placeholder="${driver ? "z.B. Training Donnerstag 17:00, zurück 18:30" : "z.B. Zimmer aufräumen"}"></textarea>
+    ${driver ? "" : `<label>Für wen? <small>(optional – nur diese Personen und die Eltern können abhaken)</small></label>
+    <div class="chips" id="n-for">${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-for="${i}" aria-pressed="false"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}</div>`}
     <p class="err" id="n-err"></p>
     <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="n-save">${driver ? "Anfragen" : "Anheften"}</button></div>`);
+  const forSel = new Set();
+  const fc = $("#n-for");
+  if (fc) fc.onclick = e => { const b = e.target.closest("[data-for]"); if (!b) return; const i = +b.dataset.for; forSel.has(i) ? forSel.delete(i) : forSel.add(i); b.setAttribute("aria-pressed", forSel.has(i)); };
   $("#n-save").onclick = async () => {
     const text = $("#n-text").value.trim();
     if (!text) { $("#n-err").textContent = "Bitte etwas eingeben."; return; }
-    try { await D.add("notes", { kind, text, by: me, done: false, ...(driver ? { driver: null } : {}) }); closeSheet(); toast(driver ? "Anfrage angeheftet ✓" : "Angeheftet ✓"); }
+    const extra = driver ? { driver: null } : forSel.size ? { forPersons: [...forSel].sort((a, b) => a - b) } : {};
+    try { await D.add("notes", { kind, text, by: me, done: false, ...extra }); closeSheet(); toast(driver ? "Anfrage angeheftet ✓" : "Angeheftet ✓"); }
     catch (e) { $("#n-err").textContent = "Ging nicht: " + e.message; }
   };
 }
@@ -917,7 +927,7 @@ document.addEventListener("click", e => {
   const dn = t.closest("[data-delnote]");
   if (dn) { D.remove("notes", dn.dataset.delnote).catch(e => toast(e.message)); return; }
   const tn = t.closest("[data-togglenote]");
-  if (tn) { const n = shared.notes.find(x => x.id === tn.dataset.togglenote); if (n) D.update("notes", n.id, { done: !n.done }).catch(e => toast(e.message)); return; }
+  if (tn) { const n = shared.notes.find(x => x.id === tn.dataset.togglenote); if (n) D.update("notes", n.id, { done: !n.done, doneBy: n.done ? null : me }).catch(e => toast(e.message)); return; }
   const dr = t.closest("[data-drive]");
   if (dr) { D.update("notes", dr.dataset.drive, { driver: nameOf(me) }).then(() => toast("Danke – eingetragen ✓")).catch(e => toast(e.message)); return; }
   if (t.closest("#cleardone")) { shared.notes.filter(n => n.done && n.kind !== "driver").forEach(n => D.remove("notes", n.id)); return; }
