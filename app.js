@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.4";
+const VERSION = "1.4.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -153,7 +153,9 @@ async function loadDataNow() {
   }
   if (!navigator.onLine) { if (!useCache()) showOfflineError(); return; }
   try {
-    if (!state.cals.family.length || state.offline) {
+    // Kalenderliste bei jedem Start einmal frisch holen (neue Kalender wie „Essen“ werden so erkannt)
+    if (!state.calsFresh || !state.cals.family.length || state.offline) {
+      state.calsFresh = true;
       state.cals = await G.resolveCalendars();
       Object.assign(names, state.cals.names);
       store.set("names", names);
