@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.1";
+const VERSION = "2.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -37,6 +37,8 @@ const state = {
   tab: store.get("tab", "kalender"),
   loadedAt: 0,
   calView: store.get("calView", "liste"), // liste | woche | monat
+  schoolKid: store.get("schoolKid", null),  // Schule: null = alle, sonst Kind
+  open: store.get("open", { hw: false, tt: true }), // auf-/zugeklappte Bereiche in „Schule“
   anchor: startOfDay(new Date()),          // angezeigte Woche/Monat
   selDay: startOfDay(new Date()),          // ausgewählter Tag in der Monatsansicht
   range: null,                             // geladener Zeitraum {from, to}
@@ -301,6 +303,11 @@ function toolbar() {
   const seg = state.tab === "kalender" ? `<div class="seg">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
     .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>` : "";
   const nav = showNav ? `<div class="nav"><button data-nav="-1" aria-label="Zurück">‹</button><button data-nav="0" class="ttl" title="Zu heute">${title}</button><button data-nav="1" aria-label="Weiter">›</button></div>` : "";
+  if (state.tab === "schule") {
+    const kids = [3, 4, 5, 6];
+    return `<div class="seg kidseg">${[[null, "Alle"], ...kids.map(k => [k, nameOf(k)])].map(([k, l]) =>
+      `<button data-kid="${k ?? ""}" aria-pressed="${state.schoolKid === k}" ${k ? `style="--p:${PERSONS[k].color}"` : ""}>${k ? "<i></i>" : ""}${esc(l)}</button>`).join("")}</div>`;
+  }
   return seg + nav + who;
 }
 
@@ -527,10 +534,11 @@ function showDay(key) {
 
 function viewSchool() {
   const today = startOfDay(new Date());
-  const f = state.filter;
-  const forMe = p => f == null || f.includes(p);
+  const kid = state.schoolKid;
+  const f = kid == null ? null : [kid];
+  const forMe = p => kid == null || p === kid;
   // Aus dem Kalender …
-  const cal = filtered().filter(e => e.kind !== "normal" && startOfDay(e.start) >= today)
+  const cal = state.events.filter(e => e.kind !== "normal" && startOfDay(e.start) >= today && (kid == null || e.persons.includes(kid)))
     .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
   // … und aus WebUntis (doppelte weglassen)
   const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
@@ -561,7 +569,10 @@ function viewSchool() {
   // Hausaufgaben (aus WebUntis), fällig ab heute
   const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today)).sort((x, y) => x.date.localeCompare(y.date));
   if (hws.length) {
-    html += `<div class="card"><h3 class="ch">Hausaufgaben <small>aus WebUntis</small></h3>${hws.map(h => {
+    const openHw = state.open.hw;
+    const offen = hws.filter(h => !h.done).length;
+    html += `<div class="card"><button class="fold" data-fold="hw" aria-expanded="${openHw}"><h3 class="ch">Hausaufgaben <small>${offen} offen${hws.length > offen ? ` · ${hws.length - offen} erledigt` : ""}</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
+    if (openHw) html += `${hws.map(h => {
       const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
       const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
       return `<div class="hw ${h.done ? "done" : ""}">${dots([h.person])}<span class="w"><b>${esc(h.subject || "Hausaufgabe")}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
@@ -572,7 +583,8 @@ function viewSchool() {
   const plans = shared.school.filter(x => x.type === "timetable");
   if (plans.length) {
     const kids = plans.map(x => x.person).sort((a, b) => a - b);
-    const sel = kids.includes(state.ttKid) ? state.ttKid : (f && kids.find(k => f.includes(k))) ?? kids[0];
+    if (kid != null && !kids.includes(kid)) { html += `<div class="card"><h3 class="ch">Stundenplan</h3><p class="muted">Für ${esc(nameOf(kid))} liegt noch kein Stundenplan aus WebUntis vor.</p></div>`; return html; }
+    const sel = kid != null ? kid : kids.includes(state.ttKid) ? state.ttKid : kids[0];
     const tt = plans.find(x => x.person === sel);
     // neues Format: cells [{r,c,s,x,ch,ex,n}]; altes Format: days + cancelled
     const cells = tt.cells || (tt.days || []).flatMap((row, r) => row.map((s, c) => ({ r, c, s, x: (tt.cancelled || []).some(([a, b]) => a === r && b === c) })));
@@ -580,8 +592,10 @@ function viewSchool() {
     const wk = tt.week ? new Date(tt.week + "T00:00:00") : mondayOf(today);
     const todayCol = +mondayOf(today) === +wk ? (today.getDay() + 6) % 7 : -1;
     const rows = tt.lessons.map((_, r) => r).filter(r => cells.some(x => x.r === r) || r < 6);
-    html += `<div class="card"><h3 class="ch">Stundenplan <small>Woche ab ${wk.getDate()}.${wk.getMonth() + 1}.</small></h3>
-      <div class="chips">${kids.map(k => `<button class="chip" data-tt="${k}" aria-pressed="${k === sel}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>
+    const openTt = state.open.tt;
+    html += `<div class="card"><button class="fold" data-fold="tt" aria-expanded="${openTt}"><h3 class="ch">Stundenplan <small>${kid == null ? "" : esc(nameOf(sel)) + " · "}Woche ab ${wk.getDate()}.${wk.getMonth() + 1}.</small></h3><span>${openTt ? "▾" : "▸"}</span></button>`;
+    if (!openTt) { html += `</div>`; return html; }
+    html += `${kid == null ? `<div class="chips">${kids.map(k => `<button class="chip" data-tt="${k}" aria-pressed="${k === sel}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>` : ""}
       <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d} ${addDays(wk, i).getDate()}.</th>`).join("")}</tr>
       ${rows.map(r => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${[0, 1, 2, 3, 4].map(c => {
         const x = at.get(r + "-" + c);
@@ -973,6 +987,10 @@ document.addEventListener("click", e => {
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
 
   if (t.closest("#settings")) { showSettings(); return; }
+  const kb = t.closest("[data-kid]");
+  if (kb) { state.schoolKid = kb.dataset.kid === "" ? null : +kb.dataset.kid; store.set("schoolKid", state.schoolKid); render(); return; }
+  const fold = t.closest("[data-fold]");
+  if (fold) { const k = fold.dataset.fold; state.open = { ...state.open, [k]: !state.open[k] }; store.set("open", state.open); render(); return; }
   if (t.closest("#togglepast")) { state.showPast = !state.showPast; render(); return; }
   if (t.closest("#who")) { chooseWho(); return; }
   const tab = t.closest(".tabs [data-tab]");
