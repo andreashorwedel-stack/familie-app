@@ -1,6 +1,6 @@
 // Service Worker: Die App startet auch ohne Netz.
 // Erst das Netz fragen (damit Updates sofort ankommen) – aber höchstens 3 Sekunden, sonst die gespeicherte Version.
-const CACHE = "familie-v9";
+const CACHE = "familie-v10";
 const FILES = ["./", "index.html", "style.css", "app.js", "config.js", "rules.js", "google.js", "demo.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(

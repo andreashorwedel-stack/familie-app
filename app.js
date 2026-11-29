@@ -3,7 +3,7 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 
-const VERSION = "0.7";
+const VERSION = "0.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -396,8 +396,8 @@ function render() {
 
   $("#filters").innerHTML = toolbar();
 
-  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === state.tab));
-  $("#fab").hidden = !(state.mode === "live" || state.mode === "demo");
+  document.querySelectorAll(".tabs [data-tab]").forEach(b => b.setAttribute("aria-current", b.dataset.tab === state.tab));
+  $("#fab").disabled = !(state.mode === "live" || state.mode === "demo");
   $("#filters").hidden = !(state.mode === "live" || state.mode === "demo") || state.tab === "essen" || state.tab === "pinnwand";
 
   const v = $("#view");
