@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.6";
+const VERSION = "1.6.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -426,7 +426,7 @@ function grid(days, lanes, week) {
         const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
         const tm = timesFor(week ? "woche" : "monat");
-        const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti">${fmtTime(e.start)}${tm === "startend" ? "–" + fmtTime(e.end) : ""}</span>` : "";
+        const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti"><span>${fmtTime(e.start)}</span>${tm === "startend" ? `<span>–${fmtTime(e.end)}</span>` : ""}</span>` : "";
         return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
       }).join("")}
       ${lanes === 1 ? "" : over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes}">+${n}</button>` : "").join("")}

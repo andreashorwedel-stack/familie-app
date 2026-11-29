@@ -276,3 +276,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .ev.past{opacity:.45}
 .ev.running{box-shadow:inset 4px 0 0 var(--band)}
 .live{font-size:12px;font-weight:700;color:var(--band-ink);background:var(--band);border-radius:20px;padding:2px 8px;flex:none}
+/* Mehrzeilig: Uhrzeit als eigene Zeile oben, nie umbrochen; Titel darunter */
+.pgrid.wrap .pev .ti{display:flex;flex-wrap:wrap;margin:0 0 1px;font-size:.9em;line-height:1.2}
+.pgrid.wrap .pev .ti span{white-space:nowrap}
+.pgrid.wrap .pev.span .ti{justify-content:center}
