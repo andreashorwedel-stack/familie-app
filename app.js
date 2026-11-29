@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.0.1";
+const VERSION = "2.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -534,11 +534,18 @@ function viewSchool() {
     .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
   // … und aus WebUntis (doppelte weglassen)
   const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
-    .map(x => ({ date: new Date(x.date + "T00:00:00"), persons: [x.person], title: x.subject + (x.text && x.text !== "Klassenarbeit" ? " – " + x.text : ""), kind: x.type === "exam" ? "exam" : "homework", src: "WebUntis" }))
+    .map(x => ({ date: new Date(x.date + "T00:00:00"), persons: [x.person],
+      title: x.type === "exam" ? x.subject + (x.text && x.text !== "Klassenarbeit" ? " – " + x.text : "") : `${x.subject} HÜ`,
+      note: x.type === "homework" ? x.text : "", kind: x.type === "exam" ? "exam" : "homework", src: "WebUntis" }))
     .filter(x => x.date >= today)
     .filter(x => !cal.some(c => +c.date === +x.date && c.persons.includes(x.persons[0]) && c.title.toLowerCase().startsWith(x.title.split(" ")[0].toLowerCase().slice(0, 4))));
   const until = addDays(today, 21);
-  const list = [...cal, ...wu].filter(x => x.date < until).sort((x, y) => x.date - y.date);
+  const merged = [];
+  for (const x of wu) {
+    const same = merged.find(m => +m.date === +x.date && m.title === x.title && m.src === x.src);
+    if (same) same.persons = [...new Set([...same.persons, ...x.persons])].sort((a, b) => a - b); else merged.push({ ...x });
+  }
+  const list = [...cal, ...merged].filter(x => x.date < until).sort((x, y) => x.date - y.date);
   const status = shared.school.find(x => x.type === "status");
   const wuInfo = status ? (status.demo ? "WebUntis: Beispieldaten" : `WebUntis · Stand ${new Date(status.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`) : "WebUntis noch nicht verbunden";
 
@@ -547,25 +554,42 @@ function viewSchool() {
     const n = Math.round((e.date - today) / 864e5);
     const when = n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} T.`;
     const attr = e.ref ? ` data-ev="${esc(e.ref.calId + "|" + e.ref.id)}"` : "";
-    return `<button class="school ${e.kind}"${attr}>${dots(e.persons)}<span class="w"><b>${esc(e.title)}</b><small>${e.kind === "exam" ? "Klassenarbeit" : "HÜ"} · ${e.persons.map(nameOf).join(", ")} · ${fmtDay(e.date)} · ${e.src}</small></span><span class="n">${when}</span></button>`;
+    return `<button class="school ${e.kind}"${attr}>${dots(e.persons)}<span class="w"><b>${esc(e.title)}</b><small>${e.kind === "exam" ? "Klassenarbeit" : "HÜ"} · ${e.persons.map(nameOf).join(", ")} · ${fmtDay(e.date)} · ${e.src}</small>${e.note ? `<small class="snote">${esc(e.note.slice(0, 140))}</small>` : ""}</span><span class="n">${when}</span></button>`;
   }).join("") : `<p class="muted">Nichts in Sicht 🎉</p>`;
   html += `</div>`;
 
-  // Stundenplan
+  // Hausaufgaben (aus WebUntis), fällig ab heute
+  const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today)).sort((x, y) => x.date.localeCompare(y.date));
+  if (hws.length) {
+    html += `<div class="card"><h3 class="ch">Hausaufgaben <small>aus WebUntis</small></h3>${hws.map(h => {
+      const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
+      const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
+      return `<div class="hw ${h.done ? "done" : ""}">${dots([h.person])}<span class="w"><b>${esc(h.subject || "Hausaufgabe")}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+    }).join("")}</div>`;
+  }
+
+  // Stundenplan der aktuellen bzw. (am Wochenende) kommenden Woche
   const plans = shared.school.filter(x => x.type === "timetable");
   if (plans.length) {
     const kids = plans.map(x => x.person).sort((a, b) => a - b);
     const sel = kids.includes(state.ttKid) ? state.ttKid : (f && kids.find(k => f.includes(k))) ?? kids[0];
     const tt = plans.find(x => x.person === sel);
-    const cancelled = new Set((tt.cancelled || []).map(([r, c]) => r + "-" + c));
-    const todayCol = (new Date().getDay() + 6) % 7;
-    html += `<div class="card"><h3 class="ch">Stundenplan</h3>
+    // neues Format: cells [{r,c,s,x,ch,ex,n}]; altes Format: days + cancelled
+    const cells = tt.cells || (tt.days || []).flatMap((row, r) => row.map((s, c) => ({ r, c, s, x: (tt.cancelled || []).some(([a, b]) => a === r && b === c) })));
+    const at = new Map(cells.map(x => [x.r + "-" + x.c, x]));
+    const wk = tt.week ? new Date(tt.week + "T00:00:00") : mondayOf(today);
+    const todayCol = +mondayOf(today) === +wk ? (today.getDay() + 6) % 7 : -1;
+    const rows = tt.lessons.map((_, r) => r).filter(r => cells.some(x => x.r === r) || r < 6);
+    html += `<div class="card"><h3 class="ch">Stundenplan <small>Woche ab ${wk.getDate()}.${wk.getMonth() + 1}.</small></h3>
       <div class="chips">${kids.map(k => `<button class="chip" data-tt="${k}" aria-pressed="${k === sel}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>
-      <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d}</th>`).join("")}</tr>
-      ${tt.days.map((row, r) => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${row.map((fach, c) => {
-        const x = cancelled.has(r + "-" + c);
-        return `<td class="${fach ? "f" : ""} ${x ? "x" : ""} ${c === todayCol ? "now" : ""}">${x ? "entfällt" : esc(fach)}</td>`;
-      }).join("")}</tr>`).join("")}</table></div>`;
+      <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d} ${addDays(wk, i).getDate()}.</th>`).join("")}</tr>
+      ${rows.map(r => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${[0, 1, 2, 3, 4].map(c => {
+        const x = at.get(r + "-" + c);
+        if (!x) return `<td class="${c === todayCol ? "now" : ""}"></td>`;
+        const cls = ["f", x.x && "x", x.ch && !x.x && "ch", x.ex && "ex", c === todayCol && "now"].filter(Boolean).join(" ");
+        return `<td class="${cls}" ${x.n ? `title="${esc(x.n)}"` : ""}>${x.x ? `<s>${esc(x.s)}</s><em>entfällt</em>` : esc(x.s)}${!x.x && x.n ? `<em>${esc(x.n)}</em>` : ""}</td>`;
+      }).join("")}</tr>`).join("")}</table>
+      <p class="muted small ttkey"><span class="k x"></span> entfällt <span class="k ch"></span> geändert/Vertretung <span class="k ex"></span> Arbeit</p></div>`;
   }
   return html;
 }

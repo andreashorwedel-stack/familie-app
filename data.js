@@ -36,24 +36,22 @@ function demoSeed() {
 
 /** Beispiel-Schuldaten im selben Format, das der WebUntis-Abgleich schreibt. */
 function demoSchool() {
-  const d = n => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
-  const plan = (subjects) => ({
-    lessons: ["07:55", "08:45", "09:50", "10:40", "11:45", "12:35"],
-    days: subjects,
-  });
+  const d = n => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const t = new Date(); const w = (t.getDay() + 6) % 7; const mon = d(w >= 5 ? 7 - w : -w);
+  const lessons = ["07:50", "08:40", "09:40", "10:30", "11:30", "12:20"];
+  const plan = rows => rows.flatMap((row, r) => row.map((s, c) => s ? { r, c, s } : null)).filter(Boolean);
+  const tt3 = plan([["Mathe", "Deutsch", "Englisch", "Sport", "Bio"], ["Deutsch", "Mathe", "Musik", "Englisch", "Mathe"],
+    ["Englisch", "Erdkunde", "Deutsch", "Mathe", "Kunst"], ["Sport", "Bio", "Mathe", "Deutsch", "Englisch"], ["Religion", "Physik", "Erdkunde", "Geschichte", ""], ["", "AG", "", "", ""]]);
+  tt3.find(x => x.r === 3 && x.c === 4).x = true;
+  Object.assign(tt3.find(x => x.r === 1 && x.c === 2), { ch: true, n: "Vertretung" });
   return [
     { id: "exam-3-1", type: "exam", person: 3, date: d(3), subject: "Biologie", text: "Klassenarbeit" },
-    { id: "exam-4-1", type: "exam", person: 4, date: d(5), subject: "Mathematik", text: "Klassenarbeit" },
-    { id: "exam-5-1", type: "exam", person: 5, date: d(9), subject: "Englisch", text: "Vokabeltest" },
-    { id: "hw-6-1", type: "homework", person: 6, date: d(1), subject: "Deutsch", text: "Gedicht auswendig lernen" },
-    { id: "tt-3", type: "timetable", person: 3, ...plan([
-      ["Mathe", "Deutsch", "Englisch", "Sport", "Bio"], ["Deutsch", "Mathe", "Musik", "Englisch", "Mathe"],
-      ["Englisch", "Erdkunde", "Deutsch", "Mathe", "Kunst"], ["Sport", "Bio", "Mathe", "Deutsch", "Englisch"],
-      ["Religion", "Physik", "Erdkunde", "Geschichte", ""], ["", "AG", "", "", ""]]), cancelled: [[3, 4]] },
-    { id: "tt-4", type: "timetable", person: 4, ...plan([
-      ["Deutsch", "Mathe", "Bio", "Englisch", "Sport"], ["Mathe", "Englisch", "Deutsch", "Kunst", "Musik"],
-      ["Englisch", "Deutsch", "Mathe", "Physik", "Religion"], ["Geschichte", "Sport", "Englisch", "Mathe", "Deutsch"],
-      ["Erdkunde", "", "Informatik", "", ""], ["", "", "", "", ""]]), cancelled: [] },
+    { id: "exam-4-1", type: "exam", person: 4, date: d(5), subject: "Mathematik", text: "KA 2" },
+    { id: "hue-5", type: "homework", person: 5, date: d(2), subject: "Englisch", text: "Lernen für die HÜ – irregular verbs" },
+    { id: "hue-6", type: "homework", person: 6, date: d(2), subject: "Englisch", text: "Lernen für die HÜ – irregular verbs" },
+    { id: "hw-5-1", type: "hw", person: 5, date: d(1), subject: "Deutsch", text: "Buch S. 24 Nr. 2", done: false },
+    { id: "hw-4-1", type: "hw", person: 4, date: d(2), subject: "Mathematik", text: "AB fertig machen", done: false },
+    { id: "tt-3", type: "timetable", person: 3, week: mon, lessons, cells: tt3 },
     { id: "sync", type: "status", demo: true, at: Date.now() },
   ];
 }
