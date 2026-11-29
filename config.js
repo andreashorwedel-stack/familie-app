@@ -30,7 +30,7 @@ export const PERSONS = [
 export const PARENTS = [1, 2];
 
 // Öffentlicher Web-Push-Schlüssel aus Firebase (Projekteinstellungen → Cloud Messaging → Web-Push-Zertifikate)
-export const VAPID_KEY = "";
+export const VAPID_KEY = "BJmSFz198515duhNyKQS_R_yf-PioH8pUOA63CaxCOjyomBPdmUBbEYLgnTqVCJKxCJqrYqiL3L1CndTgxPHT7w";
 
 // Prüfsumme der Kalender-ID -> Spalten
 export const CALENDARS = {
