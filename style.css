@@ -299,3 +299,11 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .ndone{font-size:13px;font-weight:600;color:var(--muted);text-decoration:none}
 .note.forme{outline:2.5px solid var(--c);outline-offset:-2.5px}
 .sheet label small{text-transform:none;letter-spacing:0;font-weight:500}
+/* Haken pro Person */
+.nticks{display:flex;flex-wrap:wrap;gap:6px}
+.ntick{border:1.5px solid var(--p);background:var(--panel);color:var(--ink);border-radius:20px;padding:5px 10px;font-size:14px;font-weight:600}
+.ntick.on{background:color-mix(in srgb,var(--p) 25%,var(--panel));text-decoration:line-through}
+.ntick:disabled{opacity:.7}
+.note span.nt{font-size:16px;line-height:1.35;flex:1}
+.eachwahl{display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:3px;border-radius:12px;margin-top:10px}
+.eachwahl button{padding:9px 4px;font-size:14px}

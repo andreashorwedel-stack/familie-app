@@ -23,7 +23,7 @@ function demoSeed() {
   const now = Date.now(), day = 864e5;
   if (!demoRead("notes")) demoWrite("notes", [
     { id: "n1", kind: "note", text: "Elternbrief Klassenfahrt unterschreiben – bis Freitag", by: 3, done: false, createdAt: now - day },
-    { id: "n2", kind: "note", text: "Zimmer aufräumen", by: 1, forPersons: [5], done: false, createdAt: now - 2 * day },
+    { id: "n2", kind: "note", text: "Zimmer aufräumen", by: 1, forPersons: [5, 6], each: true, doneFor: [5], done: false, createdAt: now - 2 * day },
     { id: "n3", kind: "driver", text: "Training Donnerstag 17:00 – wer kann fahren?", by: 4, done: false, driver: null, createdAt: now - 3600e3 },
     { id: "n4", kind: "note", text: "Geschenk für den Kindergeburtstag besorgen", by: 1, done: true, createdAt: now - 3 * day },
   ]);
