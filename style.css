@@ -183,7 +183,6 @@ main{padding-top:2px}
   .pgrid.many .pev{padding:0 2px;margin:1px}
   .pgrid.many .pname{font-size:10px}
   .pgrid.many .pname i{display:none}
-  .pgrid.many .pev .ti{display:none}
 }
 
 /* Essen, Pinnwand, Schule */
@@ -251,3 +250,11 @@ button.school:first-of-type{border-top:0}
 .pgrid.wrap .pev.homework,.pgrid.wrap .pev.exam{line-height:1.25}
 .pgrid.wrap.pweek .prow:not(.phead){flex:1 0 auto}
 .pgrid.wrap .pev .tt{white-space:normal;overflow:visible}
+
+/* Uhrzeiten */
+.ev .t small{display:block;font-size:12px;opacity:.75}
+.trow{display:flex;align-items:center;gap:10px;margin:6px 0}
+.trow>span{width:62px;flex:none;font-weight:600}
+.trow .seg{display:flex;flex:1;padding:2px;gap:2px;border-radius:10px}
+.trow .seg button{flex:1;padding:7px 4px;font-size:13px;border-radius:8px}
+.pmore1{font-style:normal;font-size:10px;font-weight:700;color:var(--band);line-height:1}

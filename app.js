@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.2";
+const VERSION = "1.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -29,6 +29,7 @@ const state = {
   days: 28,
   filter: (f => Array.isArray(f) && f.length ? f : null)(store.get("filter2", null)), // null = alle, sonst Liste von Personen
   wrap: store.get("wrap", { hoch: false, quer: false }),  // Termine im Raster mehrzeilig?
+  times: { liste: "startend", woche: "start", monat: "none", ...store.get("times", {}) }, // keine | Beginn | Beginn–Ende
   tab: store.get("tab", "kalender"),
   loadedAt: 0,
   calView: store.get("calView", "liste"), // liste | woche | monat
@@ -206,11 +207,13 @@ function dots(persons) {
 
 function eventRow(e, day) {
   const multi = +startOfDay(e.start) !== +lastDay(e);
-  const time = e.allDay || (multi && +startOfDay(e.start) !== +day) ? "ganzt." : fmtTime(e.start);
+  const mode = state.times.liste;
+  const time = e.allDay || (multi && +startOfDay(e.start) !== +day) ? "ganzt."
+    : mode === "startend" ? `${fmtTime(e.start)}<small>${fmtTime(e.end)}</small>` : fmtTime(e.start);
   const who = e.persons.map(p => nameOf(p)).join(", ");
   const until = multi ? ` <small>bis ${lastDay(e).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}</small>` : "";
   return `<button class="ev ${e.kind}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">
-    <span class="t">${time}</span>${dots(e.persons)}
+    ${mode === "none" && !e.allDay ? "" : `<span class="t">${time}</span>`}${dots(e.persons)}
     <span class="w"><b>${esc(e.title)}${e.location ? ` <small>(${esc(e.location)})</small>` : ""}</b>${until}<small>${esc(who)}</small></span>
     ${e.pending ? `<span class="car">⏳ wartet</span>` : e.driver ? `<span class="car">🚗 ${esc(e.driver)}</span>` : ""}
   </button>`;
@@ -299,7 +302,17 @@ function showSettings() {
     <div class="opts">${opt("hoch", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("hoch", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
     <label>Termine in Woche und Monat – Handy quer</label>
     <div class="opts">${opt("quer", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("quer", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
+    <label>Uhrzeiten anzeigen</label>
+    ${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) => `<div class="trow"><span>${l}</span><div class="seg">${
+      [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, t]) => `<button data-times="${k}:${v}" aria-pressed="${state.times[k] === v}">${t}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
+  document.querySelectorAll("[data-times]").forEach(b => b.onclick = () => {
+    const [k, v] = b.dataset.times.split(":");
+    state.times = { ...state.times, [k]: v };
+    store.set("times", state.times);
+    document.querySelectorAll(`[data-times^="${k}:"]`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  });
   document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
     const [k, v] = b.dataset.wrap.split(":");
     state.wrap = { ...state.wrap, [k]: v === "true" };
@@ -384,21 +397,23 @@ function grid(days, lanes, week) {
       } else runs(vis).forEach(([f, t]) => spans.push({ e, from: f, to: t }));
     }
     const { placed, over } = layoutDay(spans, cols.length, lanes);
+    const hidden = new Set(spans.map(x => x.e)).size - new Set(placed.map(x => x.e)).size;
     const h = hol[dayKey(d)];
     const red = d.getDay() === 0 || d.getDay() === 6 || h;
     const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we"].filter(Boolean).join(" ");
     html += `<div class="prow ${cls}" style="--lanes:${lanes}">
-      <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span></button>
+      <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span>${lanes === 1 && hidden ? `<em class="pmore1">+${hidden}</em>` : ""}</button>
       ${cols.map((_, c) => `<div class="pcell" style="grid-column:${c + 2};grid-row:1/-1"></div>`).join("")}
       ${placed.map(pl => {
         const e = pl.e, many = pl.to > pl.from;
         const k = pl.multi ? "multi" : e.kind;
         const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
-        const time = week && !e.allDay && !pl.multi ? `<span class="ti">${fmtTime(e.start)}</span>` : "";
+        const tm = state.times[week ? "woche" : "monat"];
+        const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti">${fmtTime(e.start)}${tm === "startend" ? "–" + fmtTime(e.end) : ""}</span>` : "";
         return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
       }).join("")}
-      ${over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes}">+${n}</button>` : "").join("")}
+      ${lanes === 1 ? "" : over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes}">+${n}</button>` : "").join("")}
       ${bars.map(b => `<i class="pbar" style="grid-column:${b.c + 2};grid-row:1/-1;--c:${b.color};margin-left:${2 + b.slot * 5}px"></i>`).join("")}
     </div>`;
   }
