@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.1";
+const VERSION = "1.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -27,7 +27,8 @@ const state = {
   cals: { family: [], extra: {} },
   events: [], meals: [],
   days: 28,
-  filter: store.get("filter", null), // null = alle, sonst Personen-Index
+  filter: (f => Array.isArray(f) && f.length ? f : null)(store.get("filter2", null)), // null = alle, sonst Liste von Personen
+  wrap: store.get("wrap", { hoch: false, quer: false }),  // Termine im Raster mehrzeilig?
   tab: store.get("tab", "kalender"),
   loadedAt: 0,
   calView: store.get("calView", "liste"), // liste | woche | monat
@@ -216,7 +217,7 @@ function eventRow(e, day) {
 }
 
 function filtered() {
-  return state.filter == null ? state.events : state.events.filter(e => e.persons.includes(state.filter) || e.persons.includes(0));
+  return state.filter == null ? state.events : state.events.filter(e => e.persons.some(p => p === 0 || state.filter.includes(p)));
 }
 
 function viewCalendar() {
@@ -253,7 +254,10 @@ function toolbar() {
   if (state.calView === "woche") title = `KW ${kw(mondayOf(state.anchor))}`;
   if (state.calView === "monat") title = state.anchor.toLocaleDateString("de-DE", { month: "short" }).replace(".", "") + " " + String(state.anchor.getFullYear()).slice(2);
   const f = state.filter;
-  const who = `<button class="who" id="who" aria-label="Person wählen">${f == null ? "Alle" : `<i style="background:${PERSONS[f].color}"></i>${esc(nameOf(f))}`} ▾</button>`;
+  const label = f == null ? "Alle"
+    : f.length === 1 ? `<i style="background:${PERSONS[f[0]].color}"></i>${esc(nameOf(f[0]))}`
+    : f.map(p => `<i style="background:${PERSONS[p].color}"></i>`).join("") + ` ${f.length}`;
+  const who = `<button class="who" id="who" aria-label="Personen wählen">${label} ▾</button>`;
   const seg = state.tab === "kalender" ? `<div class="seg">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
     .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>` : "";
   const nav = showNav ? `<div class="nav"><button data-nav="-1" aria-label="Zurück">‹</button><button data-nav="0" class="ttl" title="Zu heute">${title}</button><button data-nav="1" aria-label="Weiter">›</button></div>` : "";
@@ -261,10 +265,48 @@ function toolbar() {
 }
 
 function chooseWho() {
-  openSheet(`<h2>Wen anzeigen?</h2><div class="chips">
-    <button class="chip" data-f="" aria-pressed="${state.filter == null}">Alle</button>
-    ${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-f="${i}" aria-pressed="${state.filter === i}"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}
-  </div><p class="muted small">Bei einer Person zeigen Woche und Monat nur Familie + diese Person – groß und gut lesbar.</p>`);
+  let sel = new Set(state.filter || []);
+  const draw = () => {
+    document.querySelectorAll("#whochips [data-pick]").forEach(b => b.setAttribute("aria-pressed", sel.has(+b.dataset.pick)));
+    $("#whoall").setAttribute("aria-pressed", sel.size === 0);
+    $("#whook").textContent = sel.size ? `${sel.size} anzeigen` : "Alle anzeigen";
+  };
+  openSheet(`<h2>Wen anzeigen?</h2><p class="muted small">Beliebig viele antippen. Familie ist immer dabei.</p>
+    <div class="chips" id="whochips">
+      <button class="chip" id="whoall">Alle</button>
+      ${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-pick="${i}"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}
+    </div>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="whook">Anzeigen</button></div>`);
+  $("#whochips").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "whoall") sel = new Set(); else { const i = +b.dataset.pick; sel.has(i) ? sel.delete(i) : sel.add(i); }
+    if (sel.size === PERSONS.length - 1) sel = new Set(); // alle gewählt = Alle
+    draw();
+  };
+  $("#whook").onclick = () => {
+    state.filter = sel.size ? [...sel].sort((a, b) => a - b) : null;
+    store.set("filter2", state.filter);
+    closeSheet(); render();
+  };
+  draw();
+}
+
+/** Einstellungen: Darstellung der Termine im Raster, getrennt für hochkant und quer. */
+function showSettings() {
+  const opt = (k, v, l, d) => `<button class="opt" data-wrap="${k}:${v}" aria-pressed="${!!state.wrap[k] === v}"><b>${l}</b><small>${d}</small></button>`;
+  openSheet(`<h2>Einstellungen</h2>
+    <label>Termine in Woche und Monat – Handy hochkant</label>
+    <div class="opts">${opt("hoch", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("hoch", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
+    <label>Termine in Woche und Monat – Handy quer</label>
+    <div class="opts">${opt("quer", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("quer", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
+    <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
+  document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
+    const [k, v] = b.dataset.wrap.split(":");
+    state.wrap = { ...state.wrap, [k]: v === "true" };
+    store.set("wrap", state.wrap);
+    document.querySelectorAll(`[data-wrap^="${k}:"]`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  });
 }
 
 function navBar(title) {
@@ -276,7 +318,9 @@ function navBar(title) {
 const MULTI_COLORS = ["#ED7D31", "#2E7D32", "#7030A0", "#00838F"];
 
 /** Sichtbare Spalten: alle, oder bei Filter nur Familie + gewählte Person. */
-const visibleCols = () => state.filter == null ? PERSONS.map((_, i) => i) : [0, state.filter];
+const visibleCols = () => state.filter == null ? PERSONS.map((_, i) => i) : [0, ...[...state.filter].sort((a, b) => a - b)];
+const isLandscape = () => innerWidth > innerHeight;
+const wrapOn = () => !!state.wrap[isLandscape() ? "quer" : "hoch"];
 
 function runs(cols) {
   const out = []; let start = null, prev = null;
@@ -325,7 +369,7 @@ function grid(days, lanes, week) {
   }
   const colorOf = (e, p) => MULTI_COLORS[(slotOf.get(e.refs[0].id + "|" + p) || 0) % MULTI_COLORS.length];
 
-  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""}" style="--cols:${cols.length}">
+  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""} ${wrapOn() ? "wrap" : ""}" style="--cols:${cols.length}">
     <div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`;
   for (const d of days) {
     const todays = evs.filter(e => occursOn(e, d));
@@ -371,13 +415,13 @@ function viewWeek() {
   // Bahnhöhe = 2 × Schriftgröße (wächst mit, wenn am Handy größere Schrift eingestellt ist)
   const laneH = 2 * (innerWidth > 600 ? 11 : 10) * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
   const lanes = Math.max(1, Math.min(4, Math.floor(((avail - 32) / 7 - 4) / laneH)));
-  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), lanes, true);
+  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), wrapOn() ? 8 : lanes, true);
 }
 
 function viewMonth() {
   const ms = monthStart(state.anchor);
   const n = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate();
-  return grid(Array.from({ length: n }, (_, i) => addDays(ms, i)), 2, false);
+  return grid(Array.from({ length: n }, (_, i) => addDays(ms, i)), wrapOn() ? 8 : 2, false);
 }
 
 function showDay(key) {
@@ -395,7 +439,7 @@ function showDay(key) {
 function viewSchool() {
   const today = startOfDay(new Date());
   const f = state.filter;
-  const forMe = p => f == null || p === f;
+  const forMe = p => f == null || f.includes(p);
   // Aus dem Kalender …
   const cal = filtered().filter(e => e.kind !== "normal" && startOfDay(e.start) >= today)
     .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
@@ -422,7 +466,7 @@ function viewSchool() {
   const plans = shared.school.filter(x => x.type === "timetable");
   if (plans.length) {
     const kids = plans.map(x => x.person).sort((a, b) => a - b);
-    const sel = kids.includes(f) ? f : kids.includes(state.ttKid) ? state.ttKid : kids[0];
+    const sel = kids.includes(state.ttKid) ? state.ttKid : (f && kids.find(k => f.includes(k))) ?? kids[0];
     const tt = plans.find(x => x.person === sel);
     const cancelled = new Set((tt.cancelled || []).map(([r, c]) => r + "-" + c));
     const todayCol = (new Date().getDay() + 6) % 7;
@@ -570,7 +614,7 @@ function addWishSheet() {
 
 function render() {
   const today = new Date();
-  $("#date").textContent = fmtDay(today);
+  $("#date").textContent = today.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
   $("#ver").textContent = "v" + VERSION;
   const a = G.auth();
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
@@ -791,8 +835,8 @@ function showAccount() {
 document.addEventListener("click", e => {
   const t = e.target;
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
-  const f = t.closest("[data-f]");
-  if (f) { state.filter = f.dataset.f === "" ? null : +f.dataset.f; store.set("filter", state.filter); if (t.closest(".sheet")) closeSheet(); render(); return; }
+
+  if (t.closest("#settings")) { showSettings(); return; }
   if (t.closest("#who")) { chooseWho(); return; }
   const tab = t.closest(".tabs [data-tab]");
   if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }

@@ -237,3 +237,17 @@ button.school:first-of-type{border-top:0}
 .pgrid .pev .ti{margin-right:3px}
 .pgrid .pev.homework,.pgrid .pev.exam{line-height:calc(var(--laneh) - 6px)}
 .pweek .pev{height:auto;max-height:none}
+
+/* Einstellungen */
+.hbtn{width:32px;height:32px;flex:none;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:var(--band-ink);font-size:17px;line-height:1}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{display:flex;flex-direction:column;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 12px}
+.opt small{color:var(--muted);font-size:12px}
+.opt[aria-pressed="true"]{border-color:var(--band);background:var(--soft)}
+.who i{margin-right:-2px}
+/* Mehrzeilig: Termine zeigen den ganzen Text, Zeilen wachsen mit */
+.pgrid.wrap .prow:not(.phead){grid-template-rows:repeat(var(--lanes),auto);min-height:calc(var(--laneh) + 6px)}
+.pgrid.wrap .pev{white-space:normal;overflow:visible;text-overflow:clip;height:auto;line-height:1.25;padding-block:2px;overflow-wrap:anywhere;hyphens:auto}
+.pgrid.wrap .pev.homework,.pgrid.wrap .pev.exam{line-height:1.25}
+.pgrid.wrap.pweek .prow:not(.phead){flex:1 0 auto}
+.pgrid.wrap .pev .tt{white-space:normal;overflow:visible}
