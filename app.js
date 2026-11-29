@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.6.1";
+const VERSION = "1.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -307,11 +307,26 @@ function chooseWho() {
   draw();
 }
 
-/** Einstellungen getrennt für Handy hochkant und quer: Darstellung und Uhrzeiten. */
+/** Farbschema: auto | light | dark */
+function applyTheme() {
+  const t = store.get("theme", "auto");
+  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#C9721F" : "#E98A2E");
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+
+/** Einstellungen: Farbschema für alles, dazu getrennt für hochkant und quer: Darstellung und Uhrzeiten. */
 function showSettings(which = lage()) {
   const t = state.times[which];
   const opt = (v, l, d) => `<button class="opt" data-wrap="${v}" aria-pressed="${!!state.wrap[which] === v}"><b>${l}</b><small>${d}</small></button>`;
+  const theme = store.get("theme", "auto");
   openSheet(`<h2>Einstellungen</h2>
+    <label>Farbschema</label>
+    <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
+      `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
+    <label>Darstellung für</label>
     <div class="seg lagewahl">${[["hoch", "📱 Hochkant"], ["quer", "📱 Quer"]].map(([k, l]) =>
       `<button data-lage="${k}" aria-pressed="${k === which}">${l}${k === lage() ? " · jetzt" : ""}</button>`).join("")}</div>
     <label>Termine in Woche und Monat</label>
@@ -321,6 +336,11 @@ function showSettings(which = lage()) {
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
+    store.set("theme", b.dataset.themePick);
+    applyTheme();
+    document.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
   document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
     state.wrap = { ...state.wrap, [which]: b.dataset.wrap === "true" };
     store.set("wrap", state.wrap);

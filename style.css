@@ -3,10 +3,18 @@
   --band:#E98A2E; --band-ink:#FFFFFF; --soft:#FDF0E3; --school:#D9620B; --exam:#C81E1E; --today:#FFF4D6; --today-line:#E9A52E; --weekend:#FBF3EA;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
-@media (prefers-color-scheme: dark){:root{
+/* Dunkel: automatisch nach Handy-Einstellung, außer „Hell“ ist gewählt – oder fest „Dunkel“ */
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#16191E; --panel:#1E2228; --ink:#ECEAE6; --muted:#9CA0A8; --line:#2C3138; --line2:#23272D;
   --band:#C9721F; --band-ink:#FFF8F0; --soft:#2A2119; --school:#FF9A4D; --exam:#FF6B6B; --today:#2E2817; --weekend:#1B1D21;
+  --seg-on:#4A3622; color-scheme:dark;
 }}
+:root[data-theme="dark"]{
+  --bg:#16191E; --panel:#1E2228; --ink:#ECEAE6; --muted:#9CA0A8; --line:#2C3138; --line2:#23272D;
+  --band:#C9721F; --band-ink:#FFF8F0; --soft:#2A2119; --school:#FF9A4D; --exam:#FF6B6B; --today:#2E2817; --weekend:#1B1D21;
+  --seg-on:#4A3622; color-scheme:dark;
+}
+:root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);-webkit-tap-highlight-color:transparent}
@@ -280,3 +288,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .pgrid.wrap .pev .ti{display:flex;flex-wrap:wrap;margin:0 0 1px;font-size:.9em;line-height:1.2}
 .pgrid.wrap .pev .ti span{white-space:nowrap}
 .pgrid.wrap .pev.span .ti{justify-content:center}
+.themewahl{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;gap:3px;border-radius:12px}
+.themewahl button{padding:9px 4px;font-size:14px}
+
+/* Gewählte Option im Umschalter: hell = weiß, dunkel = warm getönt */
+.seg button[aria-pressed="true"]{background:var(--seg-on,var(--panel));color:var(--ink)}

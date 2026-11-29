@@ -11,6 +11,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Familie">
 <link rel="apple-touch-icon" href="icon-180.png">
+<script>
+  // Farbschema sofort setzen (kein Aufblitzen beim Start)
+  try { var t = JSON.parse(localStorage.getItem("familie.theme")); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
