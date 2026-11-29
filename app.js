@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.3";
+const VERSION = "1.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -29,7 +29,11 @@ const state = {
   days: 28,
   filter: (f => Array.isArray(f) && f.length ? f : null)(store.get("filter2", null)), // null = alle, sonst Liste von Personen
   wrap: store.get("wrap", { hoch: false, quer: false }),  // Termine im Raster mehrzeilig?
-  times: { liste: "startend", woche: "start", monat: "none", ...store.get("times", {}) }, // keine | Beginn | Beginn–Ende
+  // Uhrzeiten je Lage und Ansicht: none | start | startend
+  times: (t => ({
+    hoch: { liste: "startend", woche: "none", monat: "none", ...(t.hoch || {}) },
+    quer: { liste: "startend", woche: "start", monat: "start", ...(t.quer || {}) },
+  }))(store.get("times2", {})),
   tab: store.get("tab", "kalender"),
   loadedAt: 0,
   calView: store.get("calView", "liste"), // liste | woche | monat
@@ -207,7 +211,7 @@ function dots(persons) {
 
 function eventRow(e, day) {
   const multi = +startOfDay(e.start) !== +lastDay(e);
-  const mode = state.times.liste;
+  const mode = timesFor("liste");
   const time = e.allDay || (multi && +startOfDay(e.start) !== +day) ? "ganzt."
     : mode === "startend" ? `${fmtTime(e.start)}<small>${fmtTime(e.end)}</small>` : fmtTime(e.start);
   const who = e.persons.map(p => nameOf(p)).join(", ");
@@ -294,30 +298,31 @@ function chooseWho() {
   draw();
 }
 
-/** Einstellungen: Darstellung der Termine im Raster, getrennt für hochkant und quer. */
-function showSettings() {
-  const opt = (k, v, l, d) => `<button class="opt" data-wrap="${k}:${v}" aria-pressed="${!!state.wrap[k] === v}"><b>${l}</b><small>${d}</small></button>`;
+/** Einstellungen getrennt für Handy hochkant und quer: Darstellung und Uhrzeiten. */
+function showSettings(which = lage()) {
+  const t = state.times[which];
+  const opt = (v, l, d) => `<button class="opt" data-wrap="${v}" aria-pressed="${!!state.wrap[which] === v}"><b>${l}</b><small>${d}</small></button>`;
   openSheet(`<h2>Einstellungen</h2>
-    <label>Termine in Woche und Monat – Handy hochkant</label>
-    <div class="opts">${opt("hoch", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("hoch", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
-    <label>Termine in Woche und Monat – Handy quer</label>
-    <div class="opts">${opt("quer", false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt("quer", true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
+    <div class="seg lagewahl">${[["hoch", "📱 Hochkant"], ["quer", "📱 Quer"]].map(([k, l]) =>
+      `<button data-lage="${k}" aria-pressed="${k === which}">${l}${k === lage() ? " · jetzt" : ""}</button>`).join("")}</div>
+    <label>Termine in Woche und Monat</label>
+    <div class="opts">${opt(false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt(true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
     <label>Uhrzeiten anzeigen</label>
     ${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) => `<div class="trow"><span>${l}</span><div class="seg">${
-      [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, t]) => `<button data-times="${k}:${v}" aria-pressed="${state.times[k] === v}">${t}</button>`).join("")}</div></div>`).join("")}
+      [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
-  document.querySelectorAll("[data-times]").forEach(b => b.onclick = () => {
-    const [k, v] = b.dataset.times.split(":");
-    state.times = { ...state.times, [k]: v };
-    store.set("times", state.times);
-    document.querySelectorAll(`[data-times^="${k}:"]`).forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
+    state.wrap = { ...state.wrap, [which]: b.dataset.wrap === "true" };
+    store.set("wrap", state.wrap);
+    document.querySelectorAll("[data-wrap]").forEach(x => x.setAttribute("aria-pressed", x === b));
     render();
   });
-  document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
-    const [k, v] = b.dataset.wrap.split(":");
-    state.wrap = { ...state.wrap, [k]: v === "true" };
-    store.set("wrap", state.wrap);
-    document.querySelectorAll(`[data-wrap^="${k}:"]`).forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("[data-times]").forEach(b => b.onclick = () => {
+    const [k, v] = b.dataset.times.split(":");
+    state.times = { ...state.times, [which]: { ...state.times[which], [k]: v } };
+    store.set("times2", state.times);
+    document.querySelectorAll(`[data-times^="${k}:"]`).forEach(x => x.setAttribute("aria-pressed", x === b));
     render();
   });
 }
@@ -333,7 +338,9 @@ const MULTI_COLORS = ["#ED7D31", "#2E7D32", "#7030A0", "#00838F"];
 /** Sichtbare Spalten: alle, oder bei Filter nur Familie + gewählte Person. */
 const visibleCols = () => state.filter == null ? PERSONS.map((_, i) => i) : [0, ...[...state.filter].sort((a, b) => a - b)];
 const isLandscape = () => innerWidth > innerHeight;
-const wrapOn = () => !!state.wrap[isLandscape() ? "quer" : "hoch"];
+const lage = () => isLandscape() ? "quer" : "hoch";
+const wrapOn = () => !!state.wrap[lage()];
+const timesFor = view => state.times[lage()][view];
 
 function runs(cols) {
   const out = []; let start = null, prev = null;
@@ -409,7 +416,7 @@ function grid(days, lanes, week) {
         const k = pl.multi ? "multi" : e.kind;
         const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
-        const tm = state.times[week ? "woche" : "monat"];
+        const tm = timesFor(week ? "woche" : "monat");
         const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti">${fmtTime(e.start)}${tm === "startend" ? "–" + fmtTime(e.end) : ""}</span>` : "";
         return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
       }).join("")}
