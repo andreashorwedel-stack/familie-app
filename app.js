@@ -3,6 +3,7 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 
+const VERSION = "0.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -364,6 +365,7 @@ function viewNotes() {
 function render() {
   const today = new Date();
   $("#date").textContent = fmtDay(today);
+  $("#ver").textContent = "v" + VERSION;
   const a = G.auth();
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
   const banner = $("#banner");
@@ -552,7 +554,7 @@ function showAccount() {
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
     </div>
-    <p class="muted small">Familienkalender · Handy-App 0.1</p>`);
+    <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>`);
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
 }

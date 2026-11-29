@@ -1,6 +1,6 @@
 // Service Worker: Die App startet auch ohne Netz.
 // Erst das Netz fragen (damit Updates sofort ankommen) – aber höchstens 3 Sekunden, sonst die gespeicherte Version.
-const CACHE = "familie-v4";
+const CACHE = "familie-v5";
 const FILES = ["./", "index.html", "style.css", "app.js", "config.js", "rules.js", "google.js", "demo.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(
@@ -9,7 +9,8 @@ self.addEventListener("activate", e => e.waitUntil(
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return; // Google-Anfragen nie zwischenspeichern
-  const net = fetch(e.request).then(r => {
+  // cache: "no-cache" = beim Server nachfragen statt die 10-Minuten-Kopie des Browsers zu nehmen
+  const net = fetch(e.request, { cache: "no-cache" }).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return r;
   });

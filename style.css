@@ -146,3 +146,4 @@ main{padding:8px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bo
   .tabs{padding-top:2px} .tabs button{padding:2px 0;flex-direction:row;gap:6px;justify-content:center} .tabs button span{font-size:16px}
   main{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
 }
+.band h1 small{font-size:12px;font-weight:500;opacity:.75;margin-left:4px}
