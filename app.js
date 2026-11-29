@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "0.9.1";
+const VERSION = "1.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -62,7 +62,7 @@ async function startShared() {
   if (shared.ready) return;
   shared.ready = true;
   try {
-    await D.init(G.auth()?.token);
+    await D.init(G.auth()?.token, state.mode === "demo");
     for (const c of ["notes", "wishes", "school"]) D.watch(c, list => { shared[c] = list; if (state.tab !== "kalender") render(); });
   } catch (e) { shared.ready = false; console.warn("Gemeinsamer Speicher:", e.message); }
 }

@@ -76,8 +76,16 @@ async function firebase(accessToken) {
 }
 
 /** Startet den Speicher. accessToken nur für Firebase nötig. */
-export async function init(accessToken) {
-  if (!FIREBASE) { demoSeed(); backend = "demo"; return; }
+export async function init(accessToken, demo) {
+  if (!FIREBASE) {
+    // Ohne Firebase: im Demo-Modus Beispieldaten, sonst leerer Speicher nur auf diesem Gerät
+    if (demo) demoSeed();
+    else if (!localStorage.getItem("familie.localStore")) {
+      ["notes", "wishes", "school"].forEach(c => localStorage.removeItem(demoKey(c)));
+      localStorage.setItem("familie.localStore", "1");
+    }
+    backend = "demo"; return;
+  }
   backend = await firebase(accessToken);
 }
 

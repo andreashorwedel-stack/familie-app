@@ -2,7 +2,7 @@
 // Die echten Kalender-IDs stehen NICHT hier (das Repo ist öffentlich),
 // sondern nur ihre SHA-256-Prüfsummen (die ersten 24 Zeichen).
 
-export const CLIENT_ID = ""; // Google OAuth Client-ID (…apps.googleusercontent.com) – leer = Demo-Modus
+export const CLIENT_ID = "994875802256-cl9069khr86pes28knm0fr4tfv6aa8k3.apps.googleusercontent.com"; // Google OAuth Client-ID (…apps.googleusercontent.com) – leer = Demo-Modus
 
 // Firebase-Web-Konfiguration (aus der Firebase-Konsole, ist nicht geheim) – null = Demo-Speicher auf dem Gerät
 export const FIREBASE = null;
