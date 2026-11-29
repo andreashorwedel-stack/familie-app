@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.4.1";
+const VERSION = "1.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -518,12 +518,15 @@ function viewMeals() {
     html += `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und gib ihn der Familie frei (Eltern: Änderungen vornehmen, Kinder: ansehen). Dann erscheint der Plan hier und auf dem Monitor.</p></div>`;
   } else {
     html += `<div class="card"><h3 class="ch">Essensplan${canEditMeals() ? " <small>Tag antippen zum Eintragen</small>" : ""}</h3>`;
+    // In Wochen unterteilt: Abstand nach jedem Sonntag, Wochenende farbig
+    const weekLabel = d => { const n = Math.round((mondayOf(d) - mondayOf(today)) / (7 * 864e5)); return n === 0 ? "Diese Woche" : n === 1 ? "Nächste Woche" : `In ${n} Wochen`; };
     for (let i = 0; i < 14; i++) {
       const d = addDays(today, i);
-      if (+d === +nextMonday && i > 0) html += `<p class="sep">Nächste Woche</p>`;
+      if (i === 0 || d.getDay() === 1) html += `<p class="sep ${i ? "gap" : ""}">${weekLabel(d)} <small>KW ${kw(d)}</small></p>`;
       const m = state.meals.filter(x => +x.date === +d);
       const label = +d === +today ? "Heute" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
-      html += `<button class="meal ${+d === +today ? "now" : ""} ${d < today ? "past" : ""}" ${canEditMeals() ? `data-meal="${dayKey(d)}"` : "disabled"}>
+      const we = d.getDay() === 0 || d.getDay() === 6;
+      html += `<button class="meal ${+d === +today ? "now" : ""} ${we ? "we" : ""}" ${canEditMeals() ? `data-meal="${dayKey(d)}"` : "disabled"}>
         <b>${label}</b><span>${m.length ? esc(m.map(x => x.title).join(" · ")) : `<i class="muted">–</i>`}</span>${canEditMeals() ? "<em>✎</em>" : ""}</button>`;
     }
     html += `</div>`;

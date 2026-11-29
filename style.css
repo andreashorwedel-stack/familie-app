@@ -260,3 +260,13 @@ button.school:first-of-type{border-top:0}
 .pmore1{font-style:normal;font-size:10px;font-weight:700;color:var(--band);line-height:1}
 .lagewahl{display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:3px;border-radius:12px;margin-top:6px}
 .lagewahl button{padding:10px;font-size:15px}
+
+/* Essensplan in Wochen */
+.sep.gap{margin-top:22px}
+.sep small{font-weight:500;letter-spacing:0;text-transform:none;margin-left:6px}
+.meal.we{background:color-mix(in srgb,var(--band) 12%,var(--panel));border-radius:10px;padding-inline:10px;border-top-color:transparent}
+.meal.we b{color:var(--school)}
+.meal.we + .meal.we{margin-top:3px}
+/* Kein Markieren von Text (verhindert Chromes „Tippen zum Suchen“), außer in Eingabefeldern */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
