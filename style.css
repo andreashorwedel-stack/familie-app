@@ -270,3 +270,9 @@ button.school:first-of-type{border-top:0}
 /* Kein Markieren von Text (verhindert Chromes „Tippen zum Suchen“), außer in Eingabefeldern */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
+/* Heute: vergangene/laufende Termine */
+.pastbtn{margin-left:auto;border:0;background:none;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline;padding:4px 0}
+.day h3{flex-wrap:wrap}
+.ev.past{opacity:.45}
+.ev.running{box-shadow:inset 4px 0 0 var(--band)}
+.live{font-size:12px;font-weight:700;color:var(--band-ink);background:var(--band);border-radius:20px;padding:2px 8px;flex:none}

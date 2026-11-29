@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.5";
+const VERSION = "1.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -211,16 +211,18 @@ function dots(persons) {
   return `<span class="dots">${persons.map(p => `<i style="background:${PERSONS[p].color}"></i>`).join("")}</span>`;
 }
 
-function eventRow(e, day) {
+function eventRow(e, day, now = null) {
   const multi = +startOfDay(e.start) !== +lastDay(e);
   const mode = timesFor("liste");
   const time = e.allDay || (multi && +startOfDay(e.start) !== +day) ? "ganzt."
     : mode === "startend" ? `${fmtTime(e.start)}<small>${fmtTime(e.end)}</small>` : fmtTime(e.start);
   const who = e.persons.map(p => nameOf(p)).join(", ");
   const until = multi ? ` <small>bis ${lastDay(e).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}</small>` : "";
-  return `<button class="ev ${e.kind}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">
+  const state2 = now && !e.allDay ? (e.end <= now ? "past" : e.start <= now ? "running" : "") : "";
+  return `<button class="ev ${e.kind} ${state2}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">
     ${mode === "none" && !e.allDay ? "" : `<span class="t">${time}</span>`}${dots(e.persons)}
     <span class="w"><b>${esc(e.title)}${e.location ? ` <small>(${esc(e.location)})</small>` : ""}</b>${until}<small>${esc(who)}</small></span>
+    ${state2 === "running" ? `<span class="live">läuft</span>` : ""}
     ${e.pending ? `<span class="car">⏳ wartet</span>` : e.driver ? `<span class="car">🚗 ${esc(e.driver)}</span>` : ""}
   </button>`;
 }
@@ -242,14 +244,19 @@ function viewList() {
   let html = "";
   for (let i = 0; i < state.days; i++) {
     const d = addDays(today, i);
-    const list = evs.filter(e => occursOn(e, d));
+    let list = evs.filter(e => occursOn(e, d));
+    // Heute: vorbei = Termin mit Uhrzeit, der schon zu Ende ist
+    const now = new Date();
+    const past = i === 0 ? list.filter(e => !e.allDay && e.end <= now) : [];
+    if (past.length && !state.showPast) list = list.filter(e => !past.includes(e));
     const h = hol[dayKey(d)];
-    if (!list.length && !h && i > 1) continue;
+    if (!list.length && !past.length && !h && i > 1) continue;
     const label = i === 0 ? "Heute" : i === 1 ? "Morgen" : WD[d.getDay()];
     const we = d.getDay() === 0 || d.getDay() === 6;
+    const pastBtn = past.length ? `<button class="pastbtn" id="togglepast">${state.showPast ? "Vergangene ausblenden" : `${past.length} vorbei – anzeigen`}</button>` : "";
     html += `<section class="day ${i === 0 ? "today" : ""}">
-      <h3 class="${we || h ? "red" : ""}">${label}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span></h3>
-      ${list.length ? list.map(e => eventRow(e, d)).join("") : `<p class="empty">Nichts geplant</p>`}
+      <h3 class="${we || h ? "red" : ""}">${label}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span>${pastBtn}</h3>
+      ${list.length ? list.map(e => eventRow(e, d, now)).join("") : `<p class="empty">${past.length ? "Für heute ist alles vorbei" : "Nichts geplant"}</p>`}
     </section>`;
   }
   html += `<button class="more" id="more">Weitere 4 Wochen anzeigen</button>`;
@@ -864,6 +871,7 @@ document.addEventListener("click", e => {
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
 
   if (t.closest("#settings")) { showSettings(); return; }
+  if (t.closest("#togglepast")) { state.showPast = !state.showPast; render(); return; }
   if (t.closest("#who")) { chooseWho(); return; }
   const tab = t.closest(".tabs [data-tab]");
   if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }
@@ -928,6 +936,11 @@ document.addEventListener("touchend", e => {
   touchX = null;
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
 }, { passive: true });
+
+// Jede Minute neu zeichnen, damit abgelaufene Termine verschwinden (nicht während ein Fenster offen ist)
+setInterval(() => {
+  if (document.visibilityState === "visible" && $("#sheet").hidden && state.tab === "kalender" && (state.mode === "live" || state.mode === "demo")) render();
+}, 60e3);
 
 window.addEventListener("online", () => {
   if (state.mode === "live") G.isValid() ? loadData() : G.signIn(true);
