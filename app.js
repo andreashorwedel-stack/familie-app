@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "1.0";
+const VERSION = "1.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -64,7 +64,7 @@ async function startShared() {
   try {
     await D.init(G.auth()?.token, state.mode === "demo");
     for (const c of ["notes", "wishes", "school"]) D.watch(c, list => { shared[c] = list; if (state.tab !== "kalender") render(); });
-  } catch (e) { shared.ready = false; console.warn("Gemeinsamer Speicher:", e.message); }
+  } catch (e) { shared.ready = false; shared.error = e.message; console.warn("Gemeinsamer Speicher:", e.message); render(); }
 }
 
 /** Beim ersten Start fragen, wer das Handy benutzt (für „von wem“ und die Eltern-Knöpfe). */
@@ -537,7 +537,7 @@ function viewNotes() {
       <span class="nby"><i></i>${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Zettel abnehmen">✕</button>` : ""}</span>
     </div>`).join("")}</div>` : `<div class="card"><p class="muted">Die Pinnwand ist leer.</p></div>`;
   if (isParent() && notes.some(n => n.done)) html += `<button class="more" id="cleardone">Erledigte abnehmen</button>`;
-  if (!D.isShared() && state.mode !== "demo") html += `<p class="muted small center">Gemeinsamer Speicher noch nicht eingerichtet – Zettel sind nur auf diesem Handy.</p>`;
+  if (shared.error) html += `<p class="err center">Pinnwand nicht erreichbar: ${esc(shared.error)}</p>`;
   return html;
 }
 
@@ -776,7 +776,7 @@ function showAccount() {
     ${state.offline ? `<p class="muted">Offline: Du siehst den Stand von ${new Date(state.savedAt).toLocaleString("de-DE")}.</p>` : ""}
     ${outbox.length ? `<p class="muted">⏳ ${outbox.length} Termin(e) warten aufs Hochladen.</p>` : ""}
     <p>Ich bin: <b>${me != null ? esc(nameOf(me)) : "?"}</b> ${me != null ? (isParent() ? "(Eltern)" : "(Kind)") : ""} <button class="mini" id="whoami">ändern</button></p>
-    <p class="muted small">Gemeinsamer Speicher (Pinnwand, Wünsche, WebUntis): ${D.isShared() ? "verbunden" : state.mode === "demo" ? "Demo auf diesem Gerät" : "noch nicht eingerichtet"}</p>
+    <p class="muted small">Gemeinsamer Speicher (Pinnwand, Wünsche, WebUntis): ${shared.error ? "Fehler – " + esc(shared.error) : D.isShared() ? (shared.ready ? "verbunden" : "verbindet …") : "Demo auf diesem Gerät"}</p>
     <div class="actions">
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>

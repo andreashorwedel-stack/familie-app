@@ -5,7 +5,14 @@
 export const CLIENT_ID = "994875802256-cl9069khr86pes28knm0fr4tfv6aa8k3.apps.googleusercontent.com"; // Google OAuth Client-ID (…apps.googleusercontent.com) – leer = Demo-Modus
 
 // Firebase-Web-Konfiguration (aus der Firebase-Konsole, ist nicht geheim) – null = Demo-Speicher auf dem Gerät
-export const FIREBASE = null;
+export const FIREBASE = {
+  apiKey: "AIzaSyAYAtsGyEv87etplRJ0TX_G2u_y8DF2-DI",
+  authDomain: "familienkalender-516211.firebaseapp.com",
+  projectId: "familienkalender-516211",
+  storageBucket: "familienkalender-516211.firebasestorage.app",
+  messagingSenderId: "1038534610562",
+  appId: "1:1038534610562:web:e22b4aeeb684120c752e9b",
+};
 
 // Namen stehen nicht im Code: Sie kommen nach der Anmeldung aus den Namen der Google-Kalender.
 export const PERSONS = [

@@ -101,7 +101,7 @@ export function watch(collection, cb) {
       return { id: d.id, ...x, createdAt: x.createdAt?.toMillis ? x.createdAt.toMillis() : x.createdAt };
     });
     listeners.get(collection).forEach(f => f(list));
-  }, err => console.warn("Firestore", collection, err.message));
+  }, err => { console.warn("Firestore", collection, err.message); listeners.get(collection).forEach(f => f([], err)); });
 }
 
 export const myEmail = () => backend && backend !== "demo" ? backend.a.currentUser?.email : "demo";
