@@ -1,11 +1,11 @@
 :root{
   --bg:#FCFBF9; --panel:#FFFFFF; --ink:#1D222B; --muted:#6B6F78; --line:#E7E2DA; --line2:#F1EDE7;
-  --band:#E98A2E; --band-ink:#FFFFFF; --soft:#FDF0E3; --school:#D9620B; --exam:#C81E1E; --today:#FFF4D6; --today-line:#E9A52E;
+  --band:#E98A2E; --band-ink:#FFFFFF; --soft:#FDF0E3; --school:#D9620B; --exam:#C81E1E; --today:#FFF4D6; --today-line:#E9A52E; --weekend:#FBF3EA;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root{
   --bg:#16191E; --panel:#1E2228; --ink:#ECEAE6; --muted:#9CA0A8; --line:#2C3138; --line2:#23272D;
-  --band:#C9721F; --band-ink:#FFF8F0; --soft:#2A2119; --school:#FF9A4D; --exam:#FF6B6B; --today:#2E2817;
+  --band:#C9721F; --band-ink:#FFF8F0; --soft:#2A2119; --school:#FF9A4D; --exam:#FF6B6B; --today:#2E2817; --weekend:#1B1D21;
 }}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);-webkit-tap-highlight-color:transparent}
@@ -107,34 +107,42 @@ main{padding:8px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bo
 .navbar button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:42px;height:40px;font-size:22px;line-height:1}
 .navbar .todaybtn{font-size:14px;font-weight:600;padding:0 12px}
 
-/* Woche */
-.week{display:grid;gap:6px}
-.wrow{display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:52px}
-.wrow.today{background:var(--today);border-color:color-mix(in srgb,var(--today-line) 50%,var(--line))}
-.wd{width:34px;flex:none;display:flex;flex-direction:column;align-items:center;line-height:1.1}
-.wd b{font-size:20px} .wd span{font-size:12px;color:var(--muted)}
-.wd.red b{color:var(--school)}
-.wchips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0;flex:1}
-.wk{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:0;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel));border-radius:7px;padding:5px 8px;font-size:14px}
-.wk .ti{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.wk .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wk.homework{border:1.5px dashed var(--school);background:none;color:var(--school);font-weight:600}
-.wk.exam{border:1.5px solid var(--exam);background:color-mix(in srgb,var(--exam) 8%,var(--panel));color:var(--exam);font-weight:600}
-.wk.pending{opacity:.6}
-.wk .dots i{width:8px;height:8px}
-.hol{font-size:13px;color:var(--school)}
 
-/* Monat */
-.month{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px;overflow:hidden}
-.mhead,.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
-.mhead span{text-align:center;font-size:12px;color:var(--muted);font-weight:600;padding:4px 0}
-.mcell{border:0;background:none;min-height:74px;padding:3px 2px;display:flex;flex-direction:column;gap:2px;align-items:stretch;border-radius:8px;min-width:0;text-align:left}
-.mcell b{font-size:14px;text-align:center;font-weight:600}
-.mcell.red b{color:var(--school)}
-.mcell.other{opacity:.38}
-.mcell.today b{background:var(--band);color:var(--band-ink);border-radius:50%;width:24px;height:24px;line-height:24px;margin:0 auto}
-.mcell.sel{background:var(--soft);outline:2px solid var(--band)}
-.mcell i{font-style:normal;font-size:10px;line-height:1.25;background:color-mix(in srgb,var(--c) 22%,var(--panel));border-left:3px solid var(--c);border-radius:3px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mcell i.homework{border:1px dashed var(--school);color:var(--school);background:none}
-.mcell i.exam{border:1px solid var(--exam);color:var(--exam);background:none}
-.mcell small{font-size:10px;color:var(--muted);text-align:center}
+/* Raster wie am Monitor: Zeilen = Tage, Spalten = Personen */
+.pgrid{overflow:auto;max-height:calc(100dvh - 320px);border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
+.pmonth{--colw:72px;--laneh:17px} .pweek{--colw:100px;--laneh:36px}
+.prow{display:grid;grid-template-columns:42px repeat(var(--cols),minmax(var(--colw),1fr));grid-template-rows:repeat(var(--lanes,1),var(--laneh));
+  width:max(100%,calc(42px + var(--cols) * var(--colw)));border-top:1px solid var(--line2);background:var(--panel);padding-block:2px}
+.prow.we{background:var(--weekend)} .prow.today{background:var(--today)}
+.phead{position:sticky;top:0;z-index:4;background:var(--soft);grid-template-rows:32px;border-top:0;padding:0}
+.pname{display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;border-left:1px solid var(--line2);padding:0 2px}
+.pname i{width:8px;height:8px;border-radius:50%;flex:none}
+.pdate{position:sticky;left:0;z-index:3;grid-column:1;grid-row:1/-1;background:inherit;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0}
+.phead .pdate{background:var(--soft)}
+.pdate b{font-size:15px} .pdate span{font-size:10px;color:var(--muted)}
+.pdate.red b{color:var(--school)}
+.prow.today .pdate{box-shadow:inset 3px 0 0 var(--today-line)}
+.pcell{border-left:1px solid var(--line2)}
+.pev{margin:1px 2px;border:0;border-radius:5px;font-size:11px;line-height:1.1;padding:0 4px;display:flex;align-items:center;gap:3px;min-width:0;overflow:hidden;
+  background:color-mix(in srgb,var(--c) 18%,var(--panel));z-index:1;text-align:left}
+.pweek .pev{font-size:13px;padding:0 6px;flex-wrap:wrap;align-content:center;gap:0 4px}
+.pev .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pev .ti{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pev .dots i{width:6px;height:6px}
+.pev.span{justify-content:center;background:color-mix(in srgb,var(--c) 24%,var(--panel))}
+.pev.homework{background:none;border:1.2px dashed var(--school);color:var(--school);font-weight:700}
+.pev.exam{background:color-mix(in srgb,var(--exam) 8%,var(--panel));border:1.2px solid var(--exam);color:var(--exam);font-weight:700}
+.pev.multi{background:none;color:var(--c);font-weight:700;margin-left:9px}
+.pev.pending{opacity:.55}
+.pbar{width:3px;justify-self:start;background:var(--c);border-radius:2px;z-index:2;pointer-events:none}
+.pmore{border:0;background:none;font-size:10px;font-weight:700;color:var(--muted);justify-self:end;align-self:center;z-index:1;padding:0 3px}
+/* Quer gehalten: Kopf schmaler, Raster darf fast den ganzen Bildschirm nutzen */
+@media (orientation: landscape) and (max-height: 520px) {
+  .band{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:6px}
+  .band h1{font-size:18px} .band p{font-size:13px}
+  #account{width:32px;height:32px;font-size:14px}
+  .banner{padding:3px 16px;font-size:12px}
+  .pgrid{max-height:calc(100dvh - 90px)}
+  .tabs{padding-top:2px} .tabs button{padding:2px 0;flex-direction:row;gap:6px;justify-content:center} .tabs button span{font-size:16px}
+  main{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
+}

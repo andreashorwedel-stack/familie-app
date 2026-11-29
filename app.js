@@ -222,59 +222,118 @@ function navBar(title) {
   return `<div class="navbar"><button data-nav="-1" aria-label="Zurück">‹</button><b>${title}</b><button data-nav="1" aria-label="Weiter">›</button><button data-nav="0" class="todaybtn">Heute</button></div>`;
 }
 
-function chip(e) {
-  const c = PERSONS[e.persons[0]].color;
-  const t = e.allDay ? "" : `<span class="ti">${fmtTime(e.start)}</span>`;
-  const d = e.persons.length > 1 ? dots(e.persons) : "";
-  return `<button class="wk ${e.kind}${e.pending ? " pending" : ""}" style="--c:${c}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${d}${t}<span class="tt">${esc(e.title)}</span></button>`;
+// ---------- Raster wie am Monitor: Zeilen = Tage, Spalten = Personen ----------
+
+const MULTI_COLORS = ["#ED7D31", "#2E7D32", "#7030A0", "#00838F"];
+
+/** Sichtbare Spalten: alle, oder bei Filter nur Familie + gewählte Person. */
+const visibleCols = () => state.filter == null ? PERSONS.map((_, i) => i) : [0, state.filter];
+
+function runs(cols) {
+  const out = []; let start = null, prev = null;
+  for (const c of [...cols].sort((a, b) => a - b)) {
+    if (start === null) start = c; else if (c !== prev + 1) { out.push([start, prev]); start = c; }
+    prev = c;
+  }
+  if (start !== null) out.push([start, prev]);
+  return out;
 }
 
-function viewWeek() {
+/** Wie DayLayout.kt: Termine auf Bahnen verteilen, Überlauf als „+n“. */
+function layoutDay(spans, cols, maxLanes) {
+  const occ = [], placed = [], over = new Array(cols).fill(0);
+  spans.sort((x, y) => (y.to - y.from) - (x.to - x.from) || (y.multi ? 1 : 0) - (x.multi ? 1 : 0) || (x.e.allDay ? 0 : 1) - (y.e.allDay ? 0 : 1) || x.e.start - y.e.start);
+  for (const s of spans) {
+    let lane = 0;
+    for (;; lane++) { occ[lane] = occ[lane] || []; let free = true; for (let c = s.from; c <= s.to; c++) if (occ[lane][c]) free = false; if (free) break; }
+    if (lane >= maxLanes) { for (let c = s.from; c <= s.to; c++) over[c]++; continue; }
+    for (let c = s.from; c <= s.to; c++) occ[lane][c] = true;
+    placed.push({ ...s, lane });
+  }
+  for (let c = 0; c < cols; c++) {
+    if (!over[c]) continue;
+    const i = placed.findIndex(p => p.lane === maxLanes - 1 && p.from === c && p.to === c);
+    if (i >= 0) { placed.splice(i, 1); over[c]++; }
+  }
+  return { placed, over };
+}
+
+function grid(days, lanes, week) {
   const today = startOfDay(new Date());
-  const m = mondayOf(state.anchor);
-  const hol = holidaysAround(m);
-  const evs = filtered();
-  const end = addDays(m, 6);
-  const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
-  let html = navBar(title) + `<div class="week swipe">`;
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(m, i);
-    const list = evs.filter(e => occursOn(e, d));
+  const cols = visibleCols();
+  const colOf = p => cols.indexOf(p);
+  const hol = holidaysAround(days[0]);
+  const evs = state.events;
+  // Farben für mehrtägige Termine (Slots pro Person, wie im Sheet-Skript)
+  const slotOf = new Map();
+  for (const p of cols) {
+    const ends = [];
+    for (const e of evs.filter(x => x.persons.includes(p) && +startOfDay(x.start) !== +lastDay(x)).sort((a, b) => a.start - b.start)) {
+      let s = ends.findIndex(d => d < startOfDay(e.start));
+      if (s === -1) { s = ends.length; ends.push(lastDay(e)); } else ends[s] = lastDay(e);
+      slotOf.set(e.refs[0].id + "|" + p, s);
+    }
+  }
+  const colorOf = (e, p) => MULTI_COLORS[(slotOf.get(e.refs[0].id + "|" + p) || 0) % MULTI_COLORS.length];
+
+  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"}" style="--cols:${cols.length}">
+    <div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`;
+  for (const d of days) {
+    const todays = evs.filter(e => occursOn(e, d));
+    const spans = [], bars = [];
+    for (const e of todays) {
+      const vis = e.persons.map(colOf).filter(c => c >= 0);
+      if (!vis.length) continue;
+      const multi = +startOfDay(e.start) !== +lastDay(e);
+      if (multi) {
+        e.persons.forEach(p => { const c = colOf(p); if (c >= 0) bars.push({ c, color: colorOf(e, p), slot: slotOf.get(e.refs[0].id + "|" + p) || 0 }); });
+        if (+d === +startOfDay(e.start) || +d === +days[0]) runs(vis).forEach(([f, t]) => spans.push({ e, from: f, to: t, multi: true, color: colorOf(e, e.persons[0]) }));
+      } else runs(vis).forEach(([f, t]) => spans.push({ e, from: f, to: t }));
+    }
+    const { placed, over } = layoutDay(spans, cols.length, lanes);
     const h = hol[dayKey(d)];
-    const red = i >= 5 || h;
-    html += `<div class="wrow ${+d === +today ? "today" : ""}" data-day="${dayKey(d)}">
-      <div class="wd ${red ? "red" : ""}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span></div>
-      <div class="wchips">${list.length ? list.map(chip).join("") : `<span class="empty">–</span>`}${h ? `<span class="hol">${esc(h)}</span>` : ""}</div>
+    const red = d.getDay() === 0 || d.getDay() === 6 || h;
+    const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we"].filter(Boolean).join(" ");
+    html += `<div class="prow ${cls}" style="--lanes:${lanes}">
+      <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span></button>
+      ${cols.map((_, c) => `<div class="pcell" style="grid-column:${c + 2};grid-row:1/-1"></div>`).join("")}
+      ${placed.map(pl => {
+        const e = pl.e, many = pl.to > pl.from;
+        const k = pl.multi ? "multi" : e.kind;
+        const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
+        const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
+        const time = week && !e.allDay && !pl.multi ? `<span class="ti">${fmtTime(e.start)}</span>` : "";
+        return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
+      }).join("")}
+      ${over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes}">+${n}</button>` : "").join("")}
+      ${bars.map(b => `<i class="pbar" style="grid-column:${b.c + 2};grid-row:1/-1;--c:${b.color};margin-left:${2 + b.slot * 5}px"></i>`).join("")}
     </div>`;
   }
   return html + `</div>`;
 }
 
+function viewWeek() {
+  const m = mondayOf(state.anchor);
+  const end = addDays(m, 6);
+  const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
+  return navBar(title) + grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), 4, true);
+}
+
 function viewMonth() {
-  const today = startOfDay(new Date());
   const ms = monthStart(state.anchor);
-  const start = mondayOf(ms);
-  const hol = holidaysAround(ms);
-  const evs = filtered();
-  let html = navBar(ms.toLocaleDateString("de-DE", { month: "long", year: "numeric" })) +
-    `<div class="month swipe"><div class="mhead">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(x => `<span>${x}</span>`).join("")}</div><div class="mgrid">`;
-  for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i);
-    if (i === 35 && d.getMonth() !== ms.getMonth()) break; // 6. Zeile nur wenn nötig
-    const list = evs.filter(e => occursOn(e, d));
-    const other = d.getMonth() !== ms.getMonth();
-    const red = d.getDay() === 0 || d.getDay() === 6 || hol[dayKey(d)];
-    const cls = [other && "other", +d === +today && "today", +d === +state.selDay && "sel", red && "red"].filter(Boolean).join(" ");
-    const bars = list.slice(0, 3).map(e => `<i class="${e.kind}" style="--c:${PERSONS[e.persons[0]].color}">${esc(e.title)}</i>`).join("");
-    html += `<button class="mcell ${cls}" data-sel="${dayKey(d)}"><b>${d.getDate()}</b>${bars}${list.length > 3 ? `<small>+${list.length - 3}</small>` : ""}</button>`;
-  }
-  html += `</div></div>`;
-  const d = state.selDay;
-  const list = evs.filter(e => occursOn(e, d));
-  const h = hol[dayKey(d)];
-  html += `<section class="day"><h3>${+d === +today ? "Heute" : WD[d.getDay()]}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span></h3>
-    ${list.length ? list.map(e => eventRow(e, d)).join("") : `<p class="empty">Nichts geplant</p>`}</section>`;
-  return html;
+  const n = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate();
+  return navBar(ms.toLocaleDateString("de-DE", { month: "long", year: "numeric" })) +
+    grid(Array.from({ length: n }, (_, i) => addDays(ms, i)), 2, false);
+}
+
+function showDay(key) {
+  const d = new Date(key + "T00:00:00");
+  const list = filtered().filter(e => occursOn(e, d));
+  const h = holidaysAround(d)[key];
+  openSheet(`<h2>${fmtDay(d)}</h2>${h ? `<p class="muted">${esc(h)}</p>` : ""}
+    <div class="day">${list.length ? list.map(e => eventRow(e, d)).join("") : `<p class="empty">Nichts geplant</p>`}</div>
+    <div class="actions"><button data-close>Schließen</button><button class="primary" id="addday">+ Termin an diesem Tag</button></div>`);
+  $("#addday").onclick = () => { closeSheet(); setTimeout(() => showAdd(d), 220); };
 }
 
 function viewSchool() {
@@ -513,6 +572,8 @@ document.addEventListener("click", e => {
   if (nav) { step(+nav.dataset.nav); return; }
   const sel = t.closest("[data-sel]");
   if (sel) { state.selDay = new Date(sel.dataset.sel + "T00:00:00"); if (state.selDay.getMonth() !== state.anchor.getMonth()) state.anchor = monthStart(state.selDay); render(); return; }
+  const day = t.closest("[data-day]");
+  if (day && !t.closest(".sheet")) { showDay(day.dataset.day); return; }
   const ev = t.closest("[data-ev]");
   if (ev) { showEvent(ev.dataset.ev); return; }
   if (t.closest("#fab")) { showAdd(); return; }
@@ -534,7 +595,9 @@ function step(n) {
 // Wischen nach links/rechts blättert
 let touchX = null, touchY = null;
 document.addEventListener("touchstart", e => {
-  if (!e.target.closest(".swipe")) { touchX = null; return; }
+  const g = e.target.closest(".pgrid");
+  const scrolls = g && g.scrollWidth > g.clientWidth + 4;
+  if (!(state.tab === "kalender" && state.calView !== "liste") || scrolls) { touchX = null; return; }
   touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
 }, { passive: true });
 document.addEventListener("touchend", e => {
