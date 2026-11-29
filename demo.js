@@ -15,7 +15,10 @@ const ROWS = [
 
 export function demoEvents() {
   const today = startOfDay(new Date());
-  return ROWS.map(([d, a, b, title, t], i) => {
+  // Das Muster wiederholt sich alle 2 Wochen, von 3 Wochen zurück bis 5 Wochen voraus
+  const rows = [-21, -7, 7, 21].flatMap(off => ROWS.map(([d, ...r]) => [d + off, ...r]));
+  rows.push(...ROWS.map(([d, ...r]) => [d, ...r]));
+  return rows.map(([d, a, b, title, t], i) => {
     const day = addDays(today, d);
     const persons = [];
     for (let p = a; p <= b; p++) persons.push(p);

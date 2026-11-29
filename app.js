@@ -3,7 +3,7 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 
-const VERSION = "0.4";
+const VERSION = "0.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -370,7 +370,7 @@ function render() {
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
   const banner = $("#banner");
   banner.hidden = !(state.mode === "demo" || state.offline || outbox.length);
-  if (state.mode === "demo") banner.textContent = "Demo-Modus mit Beispielterminen – Google-Anmeldung folgt";
+  if (state.mode === "demo") banner.textContent = "Demo – Beispieltermine bis zur Google-Anmeldung";
   else if (state.offline) banner.textContent = `Offline – Stand ${state.savedAt ? new Date(state.savedAt).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "?"}` + (outbox.length ? ` · ${outbox.length} Termin(e) warten aufs Hochladen` : "");
   else if (outbox.length) banner.textContent = `${outbox.length} Termin(e) warten aufs Hochladen`;
 
@@ -393,6 +393,9 @@ function render() {
     return;
   }
   v.innerHTML = { kalender: viewCalendar, schule: viewSchool, essen: viewMeals, pinnwand: viewNotes }[state.tab]();
+  // Monatsansicht: zur heutigen Zeile scrollen
+  const g = v.querySelector(".pgrid"), t = g && g.querySelector(".prow.today");
+  if (t) g.scrollTop = Math.max(0, t.offsetTop - g.querySelector(".phead").offsetHeight - 4);
 }
 
 // ---------- Blätter (Details / Neuer Termin) ----------
