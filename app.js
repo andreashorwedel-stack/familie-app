@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "0.9";
+const VERSION = "0.9.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -368,7 +368,9 @@ function viewWeek() {
   // So viele Zeilen pro Tag, wie in die Höhe passen (quer weniger als hochkant)
   const landscape = innerWidth > innerHeight && innerHeight < 520;
   const avail = innerHeight - (landscape ? 95 : 250);
-  const lanes = Math.max(1, Math.min(4, Math.floor(((avail - 32) / 7 - 4) / 16)));
+  // Bahnhöhe = 2 × Schriftgröße (wächst mit, wenn am Handy größere Schrift eingestellt ist)
+  const laneH = 2 * (innerWidth > 600 ? 11 : 10) * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+  const lanes = Math.max(1, Math.min(4, Math.floor(((avail - 32) / 7 - 4) / laneH)));
   return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), lanes, true);
 }
 
