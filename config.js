@@ -4,6 +4,9 @@
 
 export const CLIENT_ID = ""; // Google OAuth Client-ID (…apps.googleusercontent.com) – leer = Demo-Modus
 
+// Firebase-Web-Konfiguration (aus der Firebase-Konsole, ist nicht geheim) – null = Demo-Speicher auf dem Gerät
+export const FIREBASE = null;
+
 // Namen stehen nicht im Code: Sie kommen nach der Anmeldung aus den Namen der Google-Kalender.
 export const PERSONS = [
   { name: "Familie", color: "#64748B" },

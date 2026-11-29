@@ -74,7 +74,7 @@ export async function resolveCalendars() {
       if (persons.length === 1) names[persons[0]] = (c.summary || "").trim();
     }
     const name = (c.summaryOverride || c.summary || "").trim().toLowerCase();
-    for (const [k, names] of Object.entries(EXTRA_CALENDARS)) if (names.includes(name)) extra[k] = c.id;
+    for (const [k, names] of Object.entries(EXTRA_CALENDARS)) if (names.includes(name)) { extra[k] = c.id; extra[k + "Write"] = canWrite; }
   }
   return { family, extra, names, email: me.email || null };
 }
@@ -105,4 +105,8 @@ export async function insertEvent(calId, body) {
 
 export async function deleteEvent(calId, id) {
   return api(`/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function patchEvent(calId, id, body) {
+  return api(`/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
 }

@@ -2,8 +2,9 @@ import { PERSONS, PARENTS, EXTRA_DRIVERS } from "./config.js";
 import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
+import * as D from "./data.js";
 
-const VERSION = "0.8";
+const VERSION = "0.9";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -48,6 +49,31 @@ function neededRange() {
   return { from, to };
 }
 const covered = () => { const n = neededRange(); return state.range && state.range.from <= n.from && state.range.to >= n.to; };
+
+// ---------- Gemeinsame Daten (Pinnwand, Wünsche, Schule) ----------
+
+const shared = { notes: [], wishes: [], school: [], ready: false };
+let me = store.get("me", null);          // Personen-Spalte des Nutzers
+const isParent = () => PARENTS.includes(me);
+const mine = x => state.mode === "demo" ? x.by === me : x.byEmail === D.myEmail();
+const canEditItem = x => isParent() || mine(x);
+
+async function startShared() {
+  if (shared.ready) return;
+  shared.ready = true;
+  try {
+    await D.init(G.auth()?.token);
+    for (const c of ["notes", "wishes", "school"]) D.watch(c, list => { shared[c] = list; if (state.tab !== "kalender") render(); });
+  } catch (e) { shared.ready = false; console.warn("Gemeinsamer Speicher:", e.message); }
+}
+
+/** Beim ersten Start fragen, wer das Handy benutzt (für „von wem“ und die Eltern-Knöpfe). */
+function askWho(force = false) {
+  if (me != null && !force) return;
+  const options = PERSONS.map((p, i) => i).filter(i => i > 0 && (state.mode === "demo" || canWriteFor(i)));
+  openSheet(`<h2>Wer bist du?</h2><p class="muted">Damit die App weiß, von wem Zettel und Wünsche kommen.</p>
+    <div class="chips">${options.map(i => `<button class="chip" data-me="${i}"><i style="background:${PERSONS[i].color}"></i>${esc(nameOf(i))}</button>`).join("")}</div>`);
+}
 
 // ---------- Offline: letzter Stand und Warteschlange ----------
 
@@ -113,7 +139,9 @@ async function loadDataNow() {
   const { from, to } = neededRange();
   if (state.mode === "demo") {
     state.events = processEvents(demoEvents());
-    state.meals = demoMeals();
+    if (!state.meals.length) state.meals = demoMeals().map((m, i) => ({ ...m, id: "m" + i, calId: "demo" }));
+    if (me == null) { me = 1; store.set("me", me); }
+    startShared();
     render();
     return;
   }
@@ -130,7 +158,7 @@ async function loadDataNow() {
     if (hadOutbox) toast("Offline eingetragene Termine hochgeladen ✓");
     serverEvents = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, from, to, c.persons)))).flat();
     state.meals = state.cals.extra.meal
-      ? (await G.listEvents(state.cals.extra.meal, today, addDays(today, 21), [])).map(e => ({ date: startOfDay(e.start), title: e.title }))
+      ? (await G.listEvents(state.cals.extra.meal, today, addDays(today, 21), [])).map(e => ({ date: startOfDay(e.start), title: e.title, id: e.id, calId: e.calId }))
       : [];
     applyEvents();
     state.range = { from, to };
@@ -138,6 +166,8 @@ async function loadDataNow() {
     state.mode = "live";
     state.offline = false;
     state.loadedAt = Date.now();
+    startShared();
+    if (me == null) setTimeout(askWho, 300);
   } catch (e) {
     if (e.message === "auth") { G.signIn(true); return; }
     if (isNetworkError(e)) { if (!useCache()) showOfflineError(); return; }
@@ -358,29 +388,182 @@ function showDay(key) {
   $("#addday").onclick = () => { closeSheet(); setTimeout(() => showAdd(d), 220); };
 }
 
+// ---------- Schule ----------
+
 function viewSchool() {
   const today = startOfDay(new Date());
-  const list = filtered().filter(e => e.kind !== "normal" && startOfDay(e.start) >= today);
-  if (!list.length) return `<div class="card"><p class="big">Nichts in Sicht 🎉</p><p class="muted">Keine Klassenarbeiten oder HÜs in den nächsten Wochen.</p></div>`;
-  return `<div class="card">${list.map(e => {
-    const n = Math.round((startOfDay(e.start) - today) / 864e5);
-    const when = n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} Tagen`;
-    return `<div class="school ${e.kind}">${dots(e.persons)}<span class="w"><b>${esc(e.title)}</b><small>${e.kind === "exam" ? "Klassenarbeit" : "HÜ"} · ${e.persons.map(p => nameOf(p)).join(", ")} · ${fmtDay(e.start)}</small></span><span class="n">${when}</span></div>`;
-  }).join("")}</div>`;
+  const f = state.filter;
+  const forMe = p => f == null || p === f;
+  // Aus dem Kalender …
+  const cal = filtered().filter(e => e.kind !== "normal" && startOfDay(e.start) >= today)
+    .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
+  // … und aus WebUntis (doppelte weglassen)
+  const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
+    .map(x => ({ date: new Date(x.date + "T00:00:00"), persons: [x.person], title: x.subject + (x.text && x.text !== "Klassenarbeit" ? " – " + x.text : ""), kind: x.type === "exam" ? "exam" : "homework", src: "WebUntis" }))
+    .filter(x => x.date >= today)
+    .filter(x => !cal.some(c => +c.date === +x.date && c.persons.includes(x.persons[0]) && c.title.toLowerCase().startsWith(x.title.split(" ")[0].toLowerCase().slice(0, 4))));
+  const until = addDays(today, 21);
+  const list = [...cal, ...wu].filter(x => x.date < until).sort((x, y) => x.date - y.date);
+  const status = shared.school.find(x => x.type === "status");
+  const wuInfo = status ? (status.demo ? "WebUntis: Beispieldaten" : `WebUntis · Stand ${new Date(status.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`) : "WebUntis noch nicht verbunden";
+
+  let html = `<div class="card"><h3 class="ch">Arbeiten & HÜ <small>nächste 3 Wochen · ${esc(wuInfo)}</small></h3>`;
+  html += list.length ? list.map(e => {
+    const n = Math.round((e.date - today) / 864e5);
+    const when = n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} T.`;
+    const attr = e.ref ? ` data-ev="${esc(e.ref.calId + "|" + e.ref.id)}"` : "";
+    return `<button class="school ${e.kind}"${attr}>${dots(e.persons)}<span class="w"><b>${esc(e.title)}</b><small>${e.kind === "exam" ? "Klassenarbeit" : "HÜ"} · ${e.persons.map(nameOf).join(", ")} · ${fmtDay(e.date)} · ${e.src}</small></span><span class="n">${when}</span></button>`;
+  }).join("") : `<p class="muted">Nichts in Sicht 🎉</p>`;
+  html += `</div>`;
+
+  // Stundenplan
+  const plans = shared.school.filter(x => x.type === "timetable");
+  if (plans.length) {
+    const kids = plans.map(x => x.person).sort((a, b) => a - b);
+    const sel = kids.includes(f) ? f : kids.includes(state.ttKid) ? state.ttKid : kids[0];
+    const tt = plans.find(x => x.person === sel);
+    const cancelled = new Set((tt.cancelled || []).map(([r, c]) => r + "-" + c));
+    const todayCol = (new Date().getDay() + 6) % 7;
+    html += `<div class="card"><h3 class="ch">Stundenplan</h3>
+      <div class="chips">${kids.map(k => `<button class="chip" data-tt="${k}" aria-pressed="${k === sel}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>
+      <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d}</th>`).join("")}</tr>
+      ${tt.days.map((row, r) => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${row.map((fach, c) => {
+        const x = cancelled.has(r + "-" + c);
+        return `<td class="${fach ? "f" : ""} ${x ? "x" : ""} ${c === todayCol ? "now" : ""}">${x ? "entfällt" : esc(fach)}</td>`;
+      }).join("")}</tr>`).join("")}</table></div>`;
+  }
+  return html;
 }
+
+// ---------- Essen ----------
+
+const canEditMeals = () => state.mode === "demo" ? isParent() : !!(state.cals.extra.meal && state.cals.extra.mealWrite);
 
 function viewMeals() {
   const today = startOfDay(new Date());
-  if (!state.meals.length) return `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und trage Gerichte als ganztägige Termine ein. Dann erscheinen sie hier und auf dem Monitor.</p></div>`;
-  return `<div class="card">${Array.from({ length: 14 }, (_, i) => {
-    const d = addDays(today, i);
-    const m = state.meals.filter(x => +x.date === +d).map(x => x.title).join(" · ");
-    return `<div class="meal ${i === 0 ? "now" : ""}"><b>${i === 0 ? "Heute" : i === 1 ? "Morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + "."}</b><span>${esc(m || "–")}</span></div>`;
-  }).join("")}</div>`;
+  const nextMonday = addDays(mondayOf(today), 7);
+  const live = state.mode !== "demo";
+  let html = "";
+  if (live && !state.cals.extra.meal) {
+    html += `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und gib ihn der Familie frei (Eltern: Änderungen vornehmen, Kinder: ansehen). Dann erscheint der Plan hier und auf dem Monitor.</p></div>`;
+  } else {
+    html += `<div class="card"><h3 class="ch">Essensplan${canEditMeals() ? " <small>Tag antippen zum Eintragen</small>" : ""}</h3>`;
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(today, i);
+      if (+d === +nextMonday && i > 0) html += `<p class="sep">Nächste Woche</p>`;
+      const m = state.meals.filter(x => +x.date === +d);
+      const label = +d === +today ? "Heute" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
+      html += `<button class="meal ${+d === +today ? "now" : ""} ${d < today ? "past" : ""}" ${canEditMeals() ? `data-meal="${dayKey(d)}"` : "disabled"}>
+        <b>${label}</b><span>${m.length ? esc(m.map(x => x.title).join(" · ")) : `<i class="muted">–</i>`}</span>${canEditMeals() ? "<em>✎</em>" : ""}</button>`;
+    }
+    html += `</div>`;
+  }
+  // Wünsche
+  html += `<div class="card"><h3 class="ch">Essenswünsche</h3>
+    ${shared.wishes.length ? shared.wishes.sort((a, b) => b.createdAt - a.createdAt).map(w => `
+      <div class="wish"><span class="w"><b>${esc(w.text)}</b><small>${esc(nameOf(w.by))}</small></span>
+        ${isParent() && canEditMeals() ? `<button class="mini" data-plan="${w.id}">Einplanen</button>` : ""}
+        ${canEditItem(w) ? `<button class="mini x" data-delwish="${w.id}" aria-label="Wunsch löschen">✕</button>` : ""}
+      </div>`).join("") : `<p class="muted">Noch keine Wünsche.</p>`}
+    <button class="primary wide" id="addwish">+ Wunsch abgeben</button></div>`;
+  return html;
 }
 
+function editMeal(key, preset = "", wishId = null) {
+  const d = new Date(key + "T00:00:00");
+  const existing = state.meals.filter(x => +x.date === +d);
+  openSheet(`<h2>Essen am ${fmtDay(d)}</h2>
+    <label for="m-title">Gericht</label><input id="m-title" type="text" value="${esc(preset || existing.map(x => x.title).join(" · "))}" placeholder="z.B. Spaghetti" enterkeyhint="done">
+    <p class="err" id="m-err"></p>
+    <div class="actions">${existing.length ? `<button class="danger" id="m-del">Entfernen</button>` : ""}<button data-close>Abbrechen</button><button class="primary" id="m-save">Speichern</button></div>`);
+  const err = $("#m-err");
+  const done = async () => { if (wishId) await D.remove("wishes", wishId); closeSheet(); if (state.mode === "demo") render(); else await loadData(); toast("Gespeichert ✓"); };
+  $("#m-save").onclick = async () => {
+    const title = $("#m-title").value.trim();
+    if (!title) { err.textContent = "Bitte ein Gericht eingeben."; return; }
+    try {
+      if (state.mode === "demo") {
+        state.meals = state.meals.filter(x => +x.date !== +d).concat({ date: d, title, id: "m" + Date.now(), calId: "demo" });
+      } else if (existing.length) {
+        await G.patchEvent(existing[0].calId, existing[0].id, { summary: title });
+        for (const x of existing.slice(1)) await G.deleteEvent(x.calId, x.id);
+      } else {
+        await G.insertEvent(state.cals.extra.meal, { summary: title, start: { date: key }, end: { date: dayKey(addDays(d, 1)) } });
+      }
+      await done();
+    } catch (e) { err.textContent = "Ging nicht: " + e.message; }
+  };
+  const del = $("#m-del");
+  if (del) del.onclick = async () => {
+    try {
+      if (state.mode === "demo") state.meals = state.meals.filter(x => +x.date !== +d);
+      else for (const x of existing) await G.deleteEvent(x.calId, x.id);
+      closeSheet(); state.mode === "demo" ? render() : await loadData();
+    } catch (e) { err.textContent = "Ging nicht: " + e.message; }
+  };
+}
+
+function planWish(id) {
+  const w = shared.wishes.find(x => x.id === id);
+  if (!w) return;
+  const today = startOfDay(new Date());
+  openSheet(`<h2>„${esc(w.text)}“ einplanen</h2><p class="muted">An welchem Tag?</p>
+    <div class="chips">${Array.from({ length: 10 }, (_, i) => addDays(today, i)).map(d => {
+      const taken = state.meals.some(x => +x.date === +d);
+      return `<button class="chip" data-planday="${dayKey(d)}">${WD[d.getDay()].slice(0, 2)} ${d.getDate()}.${taken ? " •" : ""}</button>`;
+    }).join("")}</div><p class="muted small">• = da steht schon etwas (wird ersetzt)</p>
+    <div class="actions"><button data-close>Abbrechen</button></div>`);
+  document.querySelectorAll("[data-planday]").forEach(b => b.onclick = () => { closeSheet(); setTimeout(() => editMeal(b.dataset.planday, w.text, w.id), 220); });
+}
+
+// ---------- Pinnwand ----------
+
 function viewNotes() {
-  return `<div class="card"><p class="big">Pinnwand kommt bald</p><p class="muted">In der nächsten Etappe: Zettel anheften und abhaken, „Fahrer gesucht“ und Essenswünsche – gemeinsam mit dem Monitor.</p></div>`;
+  const driverReq = shared.notes.filter(n => n.kind === "driver" && !n.done).sort((a, b) => a.createdAt - b.createdAt);
+  const notes = shared.notes.filter(n => n.kind !== "driver").sort((a, b) => (a.done - b.done) || (b.createdAt - a.createdAt));
+  let html = `<div class="pinbar"><button class="primary" id="addnote">+ Zettel</button><button class="primary alt" id="adddriver">🚗 Fahrer gesucht</button></div>`;
+  if (driverReq.length) {
+    html += `<div class="card"><h3 class="ch">Fahrer gesucht</h3>${driverReq.map(n => `
+      <div class="drv ${n.driver ? "ok" : ""}"><span class="w"><b>${esc(n.text)}</b><small>${esc(nameOf(n.by))} fragt${n.driver ? ` · 🚗 <strong>${esc(n.driver)}</strong> fährt` : ""}</small></span>
+        ${isParent() && !n.driver ? `<button class="mini" data-drive="${n.id}">Ich fahre</button>` : ""}
+        ${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Erledigt">${n.driver ? "✓" : "✕"}</button>` : ""}
+      </div>`).join("")}</div>`;
+  }
+  html += notes.length ? `<div class="notes">${notes.map((n, i) => `
+    <div class="note ${n.done ? "done" : ""}" style="--c:${PERSONS[n.by]?.color || "#888"};--r:${[-1.2, .8, -.4, 1][i % 4]}deg">
+      <button class="nt" ${canEditItem(n) ? `data-togglenote="${n.id}"` : "disabled"}>${esc(n.text)}</button>
+      <span class="nby"><i></i>${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Zettel abnehmen">✕</button>` : ""}</span>
+    </div>`).join("")}</div>` : `<div class="card"><p class="muted">Die Pinnwand ist leer.</p></div>`;
+  if (isParent() && notes.some(n => n.done)) html += `<button class="more" id="cleardone">Erledigte abnehmen</button>`;
+  if (!D.isShared() && state.mode !== "demo") html += `<p class="muted small center">Gemeinsamer Speicher noch nicht eingerichtet – Zettel sind nur auf diesem Handy.</p>`;
+  return html;
+}
+
+function addNoteSheet(kind) {
+  const driver = kind === "driver";
+  openSheet(`<h2>${driver ? "🚗 Fahrer gesucht" : "Neuer Zettel"}</h2>
+    <label for="n-text">${driver ? "Wohin und wann?" : "Was soll auf den Zettel?"}</label>
+    <textarea id="n-text" rows="3" placeholder="${driver ? "z.B. Training Donnerstag 17:00, zurück 18:30" : "z.B. Elternbrief unterschreiben"}"></textarea>
+    <p class="err" id="n-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="n-save">${driver ? "Anfragen" : "Anheften"}</button></div>`);
+  $("#n-save").onclick = async () => {
+    const text = $("#n-text").value.trim();
+    if (!text) { $("#n-err").textContent = "Bitte etwas eingeben."; return; }
+    try { await D.add("notes", { kind, text, by: me, done: false, ...(driver ? { driver: null } : {}) }); closeSheet(); toast(driver ? "Anfrage angeheftet ✓" : "Angeheftet ✓"); }
+    catch (e) { $("#n-err").textContent = "Ging nicht: " + e.message; }
+  };
+}
+
+function addWishSheet() {
+  openSheet(`<h2>Essenswunsch</h2><label for="w-text">Was möchtest du gerne essen?</label>
+    <input id="w-text" type="text" placeholder="z.B. Lasagne" enterkeyhint="done"><p class="err" id="w-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="w-save">Wünschen</button></div>`);
+  $("#w-save").onclick = async () => {
+    const text = $("#w-text").value.trim();
+    if (!text) { $("#w-err").textContent = "Bitte etwas eingeben."; return; }
+    try { await D.add("wishes", { text, by: me }); closeSheet(); toast("Wunsch abgegeben ✓"); }
+    catch (e) { $("#w-err").textContent = "Ging nicht: " + e.message; }
+  };
 }
 
 function render() {
@@ -590,6 +773,8 @@ function showAccount() {
       `<p class="muted">${state.mode === "demo" ? "Demo-Modus: Die Google-Anmeldung ist noch nicht eingerichtet. Du siehst Beispieltermine." : "Nicht angemeldet."}</p>`}
     ${state.offline ? `<p class="muted">Offline: Du siehst den Stand von ${new Date(state.savedAt).toLocaleString("de-DE")}.</p>` : ""}
     ${outbox.length ? `<p class="muted">⏳ ${outbox.length} Termin(e) warten aufs Hochladen.</p>` : ""}
+    <p>Ich bin: <b>${me != null ? esc(nameOf(me)) : "?"}</b> ${me != null ? (isParent() ? "(Eltern)" : "(Kind)") : ""} <button class="mini" id="whoami">ändern</button></p>
+    <p class="muted small">Gemeinsamer Speicher (Pinnwand, Wünsche, WebUntis): ${D.isShared() ? "verbunden" : state.mode === "demo" ? "Demo auf diesem Gerät" : "noch nicht eingerichtet"}</p>
     <div class="actions">
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
@@ -615,6 +800,27 @@ document.addEventListener("click", e => {
   if (nav) { step(+nav.dataset.nav); return; }
   const sel = t.closest("[data-sel]");
   if (sel) { state.selDay = new Date(sel.dataset.sel + "T00:00:00"); if (state.selDay.getMonth() !== state.anchor.getMonth()) state.anchor = monthStart(state.selDay); render(); return; }
+  const meBtn = t.closest("[data-me]");
+  if (meBtn) { me = +meBtn.dataset.me; store.set("me", me); closeSheet(); render(); return; }
+  const tt = t.closest("[data-tt]");
+  if (tt) { state.ttKid = +tt.dataset.tt; render(); return; }
+  const mealBtn = t.closest("[data-meal]");
+  if (mealBtn) { editMeal(mealBtn.dataset.meal); return; }
+  if (t.closest("#addwish")) { addWishSheet(); return; }
+  if (t.closest("#addnote")) { addNoteSheet("note"); return; }
+  if (t.closest("#adddriver")) { addNoteSheet("driver"); return; }
+  const plan = t.closest("[data-plan]");
+  if (plan) { planWish(plan.dataset.plan); return; }
+  const dw = t.closest("[data-delwish]");
+  if (dw) { D.remove("wishes", dw.dataset.delwish).catch(e => toast(e.message)); return; }
+  const dn = t.closest("[data-delnote]");
+  if (dn) { D.remove("notes", dn.dataset.delnote).catch(e => toast(e.message)); return; }
+  const tn = t.closest("[data-togglenote]");
+  if (tn) { const n = shared.notes.find(x => x.id === tn.dataset.togglenote); if (n) D.update("notes", n.id, { done: !n.done }).catch(e => toast(e.message)); return; }
+  const dr = t.closest("[data-drive]");
+  if (dr) { D.update("notes", dr.dataset.drive, { driver: nameOf(me) }).then(() => toast("Danke – eingetragen ✓")).catch(e => toast(e.message)); return; }
+  if (t.closest("#cleardone")) { shared.notes.filter(n => n.done && n.kind !== "driver").forEach(n => D.remove("notes", n.id)); return; }
+  if (t.closest("#whoami")) { closeSheet(); setTimeout(() => askWho(true), 220); return; }
   const day = t.closest("[data-day]");
   if (day && !t.closest(".sheet")) { showDay(day.dataset.day); return; }
   const ev = t.closest("[data-ev]");

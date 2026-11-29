@@ -183,3 +183,45 @@ main{padding-top:2px}
   .pgrid.many .pname i{display:none}
   .pgrid.many .pev .ti{display:none}
 }
+
+/* Essen, Pinnwand, Schule */
+.ch{margin:0 0 10px;font-size:17px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ch small{font-size:12px;font-weight:500;color:var(--muted)}
+.meal{display:flex;align-items:center;gap:14px;width:100%;border:0;border-top:1px solid var(--line2);background:none;padding:11px 4px;text-align:left;font-size:16px}
+.meal:first-of-type{border-top:0}
+.meal b{width:64px;flex:none}
+.meal span{flex:1;min-width:0}
+.meal em{font-style:normal;color:var(--muted)}
+.meal.now{background:var(--today);border-radius:10px;padding-inline:10px}
+.meal.past{opacity:.5}
+.meal:disabled{color:inherit;cursor:default}
+.sep{margin:12px 0 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.wish,.drv{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line2)}
+.wish:first-of-type,.drv:first-of-type{border-top:0}
+.wish .w,.drv .w{display:flex;flex-direction:column;flex:1;min-width:0}
+.wish small,.drv small{color:var(--muted);font-size:13px}
+.drv.ok b{color:var(--muted)}
+.mini{border:1.5px solid var(--line);background:var(--panel);border-radius:20px;padding:5px 12px;font-size:13px;font-weight:600;flex:none}
+.mini.x{padding:5px 9px;color:var(--muted)}
+.primary.wide{width:100%;margin-top:12px}
+.pinbar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.primary.alt{background:var(--soft);color:var(--ink)}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:4px}
+.note{background:color-mix(in srgb,var(--c) 20%,var(--panel));border-radius:6px;padding:12px;min-height:120px;display:flex;flex-direction:column;gap:8px;transform:rotate(var(--r));box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.note .nt{border:0;background:none;text-align:left;font-size:16px;line-height:1.35;flex:1;padding:0;color:var(--ink)}
+.note .nt:disabled{cursor:default}
+.note.done{opacity:.45} .note.done .nt{text-decoration:line-through}
+.note .nby{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.note .nby i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.note .nby .mini{margin-left:auto;background:none}
+button.school{width:100%;background:none;border:0;border-top:1px solid var(--line2);text-align:left;font-size:16px;color:inherit}
+button.school:first-of-type{border-top:0}
+.tt{width:100%;border-collapse:separate;border-spacing:3px;margin-top:10px;table-layout:fixed;font-size:13px}
+.tt th{font-size:12px;color:var(--muted);font-weight:600}
+.tt th.now{color:var(--band)}
+.tt td{text-align:center;padding:7px 2px;border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt td.time{width:44px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.tt td.f{background:color-mix(in srgb,var(--c) 14%,var(--panel))}
+.tt td.now{outline:2px solid color-mix(in srgb,var(--band) 50%,transparent)}
+.tt td.x{background:color-mix(in srgb,var(--exam) 12%,var(--panel));color:var(--exam);font-weight:700}
+.sheet textarea{width:100%;font:inherit;font-size:17px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);resize:vertical}
