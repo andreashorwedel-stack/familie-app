@@ -28,7 +28,25 @@ const state = {
   filter: store.get("filter", null), // null = alle, sonst Personen-Index
   tab: store.get("tab", "kalender"),
   loadedAt: 0,
+  calView: store.get("calView", "liste"), // liste | woche | monat
+  anchor: startOfDay(new Date()),          // angezeigte Woche/Monat
+  selDay: startOfDay(new Date()),          // ausgewählter Tag in der Monatsansicht
+  range: null,                             // geladener Zeitraum {from, to}
 };
+
+const mondayOf = d => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
+const monthStart = d => new Date(d.getFullYear(), d.getMonth(), 1);
+const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
+
+/** Welcher Zeitraum wird für die aktuelle Ansicht gebraucht? Immer mindestens heute bis +62 Tage. */
+function neededRange() {
+  const today = startOfDay(new Date());
+  let from = today, to = addDays(today, Math.max(state.days, 62));
+  if (state.calView === "woche") { const m = mondayOf(state.anchor); from = m < from ? m : from; const e = addDays(m, 7); to = e > to ? e : to; }
+  if (state.calView === "monat") { const m = mondayOf(monthStart(state.anchor)); from = m < from ? m : from; const e = addDays(m, 42); to = e > to ? e : to; }
+  return { from, to };
+}
+const covered = () => { const n = neededRange(); return state.range && state.range.from <= n.from && state.range.to >= n.to; };
 
 // ---------- Offline: letzter Stand und Warteschlange ----------
 
@@ -91,7 +109,7 @@ function loadData() {
 
 async function loadDataNow() {
   const today = startOfDay(new Date());
-  const to = addDays(today, Math.max(state.days, 62));
+  const { from, to } = neededRange();
   if (state.mode === "demo") {
     state.events = processEvents(demoEvents());
     state.meals = demoMeals();
@@ -109,11 +127,12 @@ async function loadDataNow() {
     const hadOutbox = outbox.length > 0;
     await flushOutbox();
     if (hadOutbox) toast("Offline eingetragene Termine hochgeladen ✓");
-    serverEvents = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, today, to, c.persons)))).flat();
+    serverEvents = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, from, to, c.persons)))).flat();
     state.meals = state.cals.extra.meal
       ? (await G.listEvents(state.cals.extra.meal, today, addDays(today, 21), [])).map(e => ({ date: startOfDay(e.start), title: e.title }))
       : [];
     applyEvents();
+    state.range = { from, to };
     saveCache();
     state.mode = "live";
     state.offline = false;
@@ -170,8 +189,17 @@ function filtered() {
 }
 
 function viewCalendar() {
+  const seg = `<div class="seg" role="tablist">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
+    .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>`;
+  const body = state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
+  return seg + body;
+}
+
+function holidaysAround(d) { return { ...holidays(d.getFullYear() - 1), ...holidays(d.getFullYear()), ...holidays(d.getFullYear() + 1) }; }
+
+function viewList() {
   const today = startOfDay(new Date());
-  const hol = { ...holidays(today.getFullYear()), ...holidays(today.getFullYear() + 1) };
+  const hol = holidaysAround(today);
   const evs = filtered();
   let html = "";
   for (let i = 0; i < state.days; i++) {
@@ -187,6 +215,65 @@ function viewCalendar() {
     </section>`;
   }
   html += `<button class="more" id="more">Weitere 4 Wochen anzeigen</button>`;
+  return html;
+}
+
+function navBar(title) {
+  return `<div class="navbar"><button data-nav="-1" aria-label="Zurück">‹</button><b>${title}</b><button data-nav="1" aria-label="Weiter">›</button><button data-nav="0" class="todaybtn">Heute</button></div>`;
+}
+
+function chip(e) {
+  const c = PERSONS[e.persons[0]].color;
+  const t = e.allDay ? "" : `<span class="ti">${fmtTime(e.start)}</span>`;
+  const d = e.persons.length > 1 ? dots(e.persons) : "";
+  return `<button class="wk ${e.kind}${e.pending ? " pending" : ""}" style="--c:${c}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${d}${t}<span class="tt">${esc(e.title)}</span></button>`;
+}
+
+function viewWeek() {
+  const today = startOfDay(new Date());
+  const m = mondayOf(state.anchor);
+  const hol = holidaysAround(m);
+  const evs = filtered();
+  const end = addDays(m, 6);
+  const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
+  let html = navBar(title) + `<div class="week swipe">`;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(m, i);
+    const list = evs.filter(e => occursOn(e, d));
+    const h = hol[dayKey(d)];
+    const red = i >= 5 || h;
+    html += `<div class="wrow ${+d === +today ? "today" : ""}" data-day="${dayKey(d)}">
+      <div class="wd ${red ? "red" : ""}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span></div>
+      <div class="wchips">${list.length ? list.map(chip).join("") : `<span class="empty">–</span>`}${h ? `<span class="hol">${esc(h)}</span>` : ""}</div>
+    </div>`;
+  }
+  return html + `</div>`;
+}
+
+function viewMonth() {
+  const today = startOfDay(new Date());
+  const ms = monthStart(state.anchor);
+  const start = mondayOf(ms);
+  const hol = holidaysAround(ms);
+  const evs = filtered();
+  let html = navBar(ms.toLocaleDateString("de-DE", { month: "long", year: "numeric" })) +
+    `<div class="month swipe"><div class="mhead">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(x => `<span>${x}</span>`).join("")}</div><div class="mgrid">`;
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i);
+    if (i === 35 && d.getMonth() !== ms.getMonth()) break; // 6. Zeile nur wenn nötig
+    const list = evs.filter(e => occursOn(e, d));
+    const other = d.getMonth() !== ms.getMonth();
+    const red = d.getDay() === 0 || d.getDay() === 6 || hol[dayKey(d)];
+    const cls = [other && "other", +d === +today && "today", +d === +state.selDay && "sel", red && "red"].filter(Boolean).join(" ");
+    const bars = list.slice(0, 3).map(e => `<i class="${e.kind}" style="--c:${PERSONS[e.persons[0]].color}">${esc(e.title)}</i>`).join("");
+    html += `<button class="mcell ${cls}" data-sel="${dayKey(d)}"><b>${d.getDate()}</b>${bars}${list.length > 3 ? `<small>+${list.length - 3}</small>` : ""}</button>`;
+  }
+  html += `</div></div>`;
+  const d = state.selDay;
+  const list = evs.filter(e => occursOn(e, d));
+  const h = hol[dayKey(d)];
+  html += `<section class="day"><h3>${+d === +today ? "Heute" : WD[d.getDay()]}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span></h3>
+    ${list.length ? list.map(e => eventRow(e, d)).join("") : `<p class="empty">Nichts geplant</p>`}</section>`;
   return html;
 }
 
@@ -420,6 +507,12 @@ document.addEventListener("click", e => {
   if (f) { state.filter = f.dataset.f === "" ? null : +f.dataset.f; store.set("filter", state.filter); render(); return; }
   const tab = t.closest(".tabs [data-tab]");
   if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }
+  const cv = t.closest("[data-cv]");
+  if (cv) { state.calView = cv.dataset.cv; store.set("calView", state.calView); state.anchor = startOfDay(new Date()); state.selDay = state.anchor; covered() || state.mode === "demo" ? render() : loadData(); return; }
+  const nav = t.closest("[data-nav]");
+  if (nav) { step(+nav.dataset.nav); return; }
+  const sel = t.closest("[data-sel]");
+  if (sel) { state.selDay = new Date(sel.dataset.sel + "T00:00:00"); if (state.selDay.getMonth() !== state.anchor.getMonth()) state.anchor = monthStart(state.selDay); render(); return; }
   const ev = t.closest("[data-ev]");
   if (ev) { showEvent(ev.dataset.ev); return; }
   if (t.closest("#fab")) { showAdd(); return; }
@@ -427,6 +520,29 @@ document.addEventListener("click", e => {
   if (t.closest("#signin")) { G.signIn(false); return; }
   if (t.closest("#account")) { showAccount(); return; }
 });
+
+/** Woche/Monat vor- oder zurückblättern (0 = heute). */
+function step(n) {
+  const today = startOfDay(new Date());
+  if (n === 0) state.anchor = today;
+  else if (state.calView === "woche") state.anchor = addDays(state.anchor, 7 * n);
+  else state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + n, 1);
+  if (state.calView === "monat") state.selDay = n === 0 ? today : monthStart(state.anchor);
+  covered() || state.mode !== "live" || state.offline ? render() : loadData();
+}
+
+// Wischen nach links/rechts blättert
+let touchX = null, touchY = null;
+document.addEventListener("touchstart", e => {
+  if (!e.target.closest(".swipe")) { touchX = null; return; }
+  touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", e => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  touchX = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 window.addEventListener("online", () => {
   if (state.mode === "live") G.isValid() ? loadData() : G.signIn(true);
