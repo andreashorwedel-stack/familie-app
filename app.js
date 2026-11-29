@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.2";
+const VERSION = "2.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -356,9 +356,24 @@ function showSettings(which = lage()) {
   const pushOn = D.pushEnabled();
   openSheet(`<h2>Einstellungen</h2>
     <label>Benachrichtigungen</label>
-    <div class="pushrow"><span>${pushOn ? "✅ Auf diesem Handy an" : "Neue Zettel für dich, „Fahrer gesucht“ (Eltern) …"}</span>
+    <div class="pushrow"><span>${pushOn ? "✅ Auf diesem Handy an" : "Auf diesem Handy aus"}</span>
       <button class="mini" id="pushon">${pushOn ? "Neu anmelden" : "Einschalten"}</button></div>
     <p class="err small" id="pusherr"></p>
+    ${(() => {
+      const pr = { vertretung: false, arbeit: false, hue: false, hausaufgabe: false, zettel: true, fahrer: true, ...D.pushPrefs() };
+      const row = (k, l, locked) => `<label class="tog"><input type="checkbox" ${locked ? "checked disabled" : `data-pref="${k}" ${pr[k] ? "checked" : ""}`}><span>${l}</span></label>`;
+      return `<div class="toglist">
+        ${row("ausfall", "❌ Stunde fällt aus <small>(immer)</small>", true)}
+        ${row("vertretung", "🔄 Vertretung / Änderung im Stundenplan")}
+        ${row("arbeit", "📝 Neue Klassenarbeit")}
+        ${row("hue", "📚 Neue HÜ")}
+        ${row("hausaufgabe", "✏️ Neue Hausaufgabe")}
+        ${row("zettel", "📌 Neuer Zettel für mich")}
+        ${isParent() ? row("fahrer", "🚗 Fahrer gesucht") : ""}
+      </div>
+      ${isParent() ? `<p class="muted small">Schul-Nachrichten für:</p><div class="chips" id="prefkids">${[3, 4, 5, 6].map(k =>
+        `<button class="chip" data-prefkid="${k}" aria-pressed="${!pr.kids || pr.kids.includes(k)}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>` : ""}`;
+    })()}
     <label>Farbschema</label>
     <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
       `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
@@ -372,6 +387,16 @@ function showSettings(which = lage()) {
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  const savePrefs = upd => {
+    const pr = { ...D.pushPrefs(), ...upd };
+    D.savePushPrefs(pr).catch(e => { $("#pusherr").textContent = "Speichern ging nicht: " + e.message; });
+  };
+  document.querySelectorAll("[data-pref]").forEach(c => c.onchange = () => savePrefs({ [c.dataset.pref]: c.checked }));
+  document.querySelectorAll("[data-prefkid]").forEach(b => b.onclick = () => {
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+    const kids = [...document.querySelectorAll("[data-prefkid]")].filter(x => x.getAttribute("aria-pressed") === "true").map(x => +x.dataset.prefkid);
+    savePrefs({ kids: kids.length === 4 ? null : kids });
+  });
   $("#pushon").onclick = async () => {
     const b = $("#pushon"); b.disabled = true; b.textContent = "…";
     if (me == null) { $("#pusherr").textContent = "Bitte zuerst unter „?“ auswählen, wer du bist."; b.disabled = false; b.textContent = "Einschalten"; return; }

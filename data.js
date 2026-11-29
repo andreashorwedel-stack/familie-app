@@ -161,8 +161,20 @@ export async function enablePush(person) {
   const token = await msg.getToken(msg.getMessaging(backend.app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
   if (!token) return "Kein Push-Schlüssel erhalten.";
   const { db, fs } = backend;
-  await fs.setDoc(fs.doc(db, "devices", token), { person, email: myEmail(), ua: navigator.userAgent.slice(0, 120), updatedAt: fs.serverTimestamp() });
+  await fs.setDoc(fs.doc(db, "devices", token), { person, email: myEmail(), ua: navigator.userAgent.slice(0, 120), prefs: pushPrefs(), updatedAt: fs.serverTimestamp() });
   localStorage.setItem("familie.pushToken", token);
   return null;
 }
 export const pushEnabled = () => !!localStorage.getItem("familie.pushToken") && typeof Notification !== "undefined" && Notification.permission === "granted";
+
+/** Einstellungen dieses Handys für Benachrichtigungen speichern (welche Arten, welche Kinder). */
+export async function savePushPrefs(prefs) {
+  localStorage.setItem("familie.pushPrefs", JSON.stringify(prefs));
+  const token = localStorage.getItem("familie.pushToken");
+  if (!token || !backend || backend === "demo") return;
+  const { db, fs } = backend;
+  await fs.setDoc(fs.doc(db, "devices", token), { prefs, email: myEmail(), updatedAt: fs.serverTimestamp() }, { merge: true });
+}
+export function pushPrefs() {
+  try { return JSON.parse(localStorage.getItem("familie.pushPrefs")) || {}; } catch { return {}; }
+}
