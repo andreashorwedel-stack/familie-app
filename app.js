@@ -3,7 +3,7 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 
-const VERSION = "0.6";
+const VERSION = "0.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -295,7 +295,7 @@ function grid(days, lanes, week) {
   }
   const colorOf = (e, p) => MULTI_COLORS[(slotOf.get(e.refs[0].id + "|" + p) || 0) % MULTI_COLORS.length];
 
-  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"}" style="--cols:${cols.length}">
+  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""}" style="--cols:${cols.length}">
     <div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`;
   for (const d of days) {
     const todays = evs.filter(e => occursOn(e, d));
@@ -335,7 +335,11 @@ function viewWeek() {
   const m = mondayOf(state.anchor);
   const end = addDays(m, 6);
   const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
-  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), 4, true);
+  // So viele Zeilen pro Tag, wie in die Höhe passen (quer weniger als hochkant)
+  const landscape = innerWidth > innerHeight && innerHeight < 520;
+  const avail = innerHeight - (landscape ? 95 : 250);
+  const lanes = Math.max(1, Math.min(4, Math.floor(((avail - 32) / 7 - 4) / 16)));
+  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), lanes, true);
 }
 
 function viewMonth() {
@@ -409,7 +413,7 @@ function render() {
   v.innerHTML = { kalender: viewCalendar, schule: viewSchool, essen: viewMeals, pinnwand: viewNotes }[state.tab]();
   // Monatsansicht: zur heutigen Zeile scrollen
   const g = v.querySelector(".pgrid"), t = g && g.querySelector(".prow.today");
-  fitGrid();
+  fitGrid(); requestAnimationFrame(fitGrid);
   if (t) g.scrollTop = Math.max(0, t.offsetTop - g.querySelector(".phead").offsetHeight - 4);
 }
 
@@ -419,9 +423,15 @@ function fitGrid() {
   if (!g) return;
   const top = g.getBoundingClientRect().top + window.scrollY;
   const bottom = $(".tabs").offsetHeight;
-  g.style.maxHeight = Math.max(200, window.innerHeight - top - bottom - 8) + "px";
+  const h = Math.max(200, window.innerHeight - top - bottom - 8) + "px";
+  // Woche: genau so hoch wie der Platz (7 Tage ohne Scrollen), Monat: höchstens so hoch
+  if (g.classList.contains("pweek")) { g.style.height = h; g.style.maxHeight = ""; } else { g.style.maxHeight = h; g.style.height = ""; }
 }
-window.addEventListener("resize", () => { fitGrid(); });
+let lastLandscape = innerWidth > innerHeight;
+window.addEventListener("resize", () => {
+  const l = innerWidth > innerHeight;
+  if (l !== lastLandscape) { lastLandscape = l; render(); } else fitGrid();
+});
 
 // ---------- Blätter (Details / Neuer Termin) ----------
 
