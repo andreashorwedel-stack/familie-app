@@ -20,6 +20,7 @@ const drivers = () => [...PARENTS.map(nameOf), ...EXTRA_DRIVERS];
 
 const state = {
   mode: "loading",      // loading | demo | signin | live | error
+  offline: false,       // zeigt gespeicherte Termine, weil kein Netz
   error: null,
   cals: { family: [], extra: {} },
   events: [], meals: [],
@@ -29,9 +30,66 @@ const state = {
   loadedAt: 0,
 };
 
+// ---------- Offline: letzter Stand und Warteschlange ----------
+
+const toJSON = e => ({ ...e, start: +e.start, end: +e.end });
+const fromJSON = e => ({ ...e, start: new Date(e.start), end: new Date(e.end) });
+let serverEvents = [];                    // was zuletzt von Google kam (ohne Warteschlange)
+let outbox = store.get("outbox", []);     // offline angelegte Termine: {pid, targets, body, preview}
+
+function saveCache() {
+  store.set("cache", {
+    events: serverEvents.map(toJSON), meals: state.meals.map(m => ({ ...m, date: +m.date })),
+    cals: state.cals, savedAt: Date.now(),
+  });
+}
+
+function applyEvents() {
+  const pending = outbox.map(o => ({ ...fromJSON(o.preview), pending: true }));
+  state.events = processEvents([...serverEvents, ...pending]);
+}
+
+/** Zeigt den zuletzt gespeicherten Stand. Gibt false zurück, wenn es keinen gibt. */
+function useCache(offline = true) {
+  const c = store.get("cache", null);
+  if (!c) return false;
+  serverEvents = c.events.map(fromJSON);
+  state.meals = c.meals.map(m => ({ ...m, date: new Date(m.date) }));
+  state.cals = c.cals;
+  state.savedAt = c.savedAt;
+  applyEvents();
+  state.mode = "live";
+  state.offline = offline;
+  render();
+  return true;
+}
+
+const isNetworkError = e => e instanceof TypeError || /fetch|network|load failed/i.test(e.message);
+
+/** Lädt offline angelegte Termine hoch. Bricht beim ersten Netzfehler ab (später neuer Versuch). */
+async function flushOutbox() {
+  while (outbox.length) {
+    const o = outbox[0];
+    while (o.targets.length) {
+      await G.insertEvent(o.targets[0], o.body);
+      o.targets.shift();
+      store.set("outbox", outbox);
+    }
+    outbox.shift();
+    store.set("outbox", outbox);
+  }
+}
+
 // ---------- Laden ----------
 
-async function loadData() {
+// Nie zweimal gleichzeitig laden/hochladen (sonst doppelte Termine)
+let loading = null;
+function loadData() {
+  if (!loading) loading = loadDataNow().finally(() => { loading = null; });
+  return loading;
+}
+
+async function loadDataNow() {
   const today = startOfDay(new Date());
   const to = addDays(today, Math.max(state.days, 62));
   if (state.mode === "demo") {
@@ -40,24 +98,37 @@ async function loadData() {
     render();
     return;
   }
+  if (!navigator.onLine) { if (!useCache()) showOfflineError(); return; }
   try {
-    if (!state.cals.family.length) {
+    if (!state.cals.family.length || state.offline) {
       state.cals = await G.resolveCalendars();
       Object.assign(names, state.cals.names);
       store.set("names", names);
     }
     if (!state.cals.family.length) { state.mode = "error"; state.error = "Mit diesem Google-Konto sind keine Familienkalender sichtbar."; render(); return; }
-    const raw = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, today, to, c.persons)))).flat();
-    state.events = processEvents(raw);
+    const hadOutbox = outbox.length > 0;
+    await flushOutbox();
+    if (hadOutbox) toast("Offline eingetragene Termine hochgeladen ✓");
+    serverEvents = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, today, to, c.persons)))).flat();
     state.meals = state.cals.extra.meal
       ? (await G.listEvents(state.cals.extra.meal, today, addDays(today, 21), [])).map(e => ({ date: startOfDay(e.start), title: e.title }))
       : [];
+    applyEvents();
+    saveCache();
     state.mode = "live";
+    state.offline = false;
     state.loadedAt = Date.now();
   } catch (e) {
     if (e.message === "auth") { G.signIn(true); return; }
+    if (isNetworkError(e)) { if (!useCache()) showOfflineError(); return; }
     state.mode = "error"; state.error = e.message;
   }
+  render();
+}
+
+function showOfflineError() {
+  state.mode = "error";
+  state.error = "Keine Internetverbindung, und auf diesem Handy sind noch keine Termine gespeichert. Bitte einmal mit Internet öffnen.";
   render();
 }
 
@@ -90,7 +161,7 @@ function eventRow(e, day) {
   return `<button class="ev ${e.kind}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">
     <span class="t">${time}</span>${dots(e.persons)}
     <span class="w"><b>${esc(e.title)}${e.location ? ` <small>(${esc(e.location)})</small>` : ""}</b>${until}<small>${esc(who)}</small></span>
-    ${e.driver ? `<span class="car">🚗 ${esc(e.driver)}</span>` : ""}
+    ${e.pending ? `<span class="car">⏳ wartet</span>` : e.driver ? `<span class="car">🚗 ${esc(e.driver)}</span>` : ""}
   </button>`;
 }
 
@@ -149,7 +220,11 @@ function render() {
   $("#date").textContent = fmtDay(today);
   const a = G.auth();
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
-  $("#banner").hidden = state.mode !== "demo";
+  const banner = $("#banner");
+  banner.hidden = !(state.mode === "demo" || state.offline || outbox.length);
+  if (state.mode === "demo") banner.textContent = "Demo-Modus mit Beispielterminen – Google-Anmeldung folgt";
+  else if (state.offline) banner.textContent = `Offline – Stand ${state.savedAt ? new Date(state.savedAt).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "?"}` + (outbox.length ? ` · ${outbox.length} Termin(e) warten aufs Hochladen` : "");
+  else if (outbox.length) banner.textContent = `${outbox.length} Termin(e) warten aufs Hochladen`;
 
   // Filter-Chips
   $("#filters").innerHTML = [`<button class="chip" aria-pressed="${state.filter == null}" data-f="">Alle</button>`]
@@ -194,7 +269,7 @@ function showEvent(key) {
   const when = e.allDay
     ? (multi ? `${fmtDay(e.start)} bis ${fmtDay(lastDay(e))}` : `${fmtDay(e.start)}, ganztägig`)
     : `${fmtDay(e.start)}, ${fmtTime(e.start)}–${fmtTime(e.end)}`;
-  const canDelete = state.mode === "demo" || e.refs.every(r => state.cals.family.find(c => c.id === r.calId)?.canWrite);
+  const canDelete = state.mode === "demo" || e.pending || e.refs.every(r => state.cals.family.find(c => c.id === r.calId)?.canWrite);
   const desc = (e.description || "").replace(/<[^>]+>/g, " ").trim();
   openSheet(`
     <h2 class="${e.kind}">${esc(e.title)}</h2>
@@ -202,6 +277,7 @@ function showEvent(key) {
     <p>${dots(e.persons)} ${e.persons.map(p => nameOf(p)).join(", ")}</p>
     ${e.kind !== "normal" ? `<p class="tag ${e.kind}">${e.kind === "exam" ? "Klassenarbeit" : "HÜ"}</p>` : ""}
     ${e.driver ? `<p><span class="car">🚗 ${esc(e.driver)}</span></p>` : ""}
+    ${e.pending ? `<p class="muted">⏳ Noch nicht hochgeladen – passiert automatisch, sobald Internet da ist.</p>` : ""}
     ${e.location ? `<p>📍 ${esc(e.location)}</p>` : ""}
     ${desc ? `<p class="muted pre">${esc(desc.slice(0, 400))}</p>` : ""}
     <div class="actions">
@@ -213,6 +289,12 @@ function showEvent(key) {
   if (del) del.onclick = async () => {
     if (del.dataset.confirm !== "1") { del.dataset.confirm = "1"; del.textContent = "Wirklich löschen?"; return; }
     if (state.mode === "demo") { state.events = state.events.filter(x => x !== e); closeSheet(); render(); return; }
+    if (e.pending) {
+      const ids = e.refs.map(r => r.id);
+      outbox = outbox.filter(o => !ids.includes(o.pid)); store.set("outbox", outbox);
+      applyEvents(); closeSheet(); render(); return;
+    }
+    if (!navigator.onLine) { $("#delmsg").textContent = "Löschen geht nur mit Internet."; return; }
     del.disabled = true;
     try {
       for (const r of e.refs) await G.deleteEvent(r.calId, r.id);
@@ -284,7 +366,22 @@ function showAdd(date = new Date()) {
         const raw = [...sel].map(p => ({ id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, start: s, end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }));
         state.events = processEvents([...state.events.map(e => ({ ...e })), ...raw]);
       } else {
-        for (const t of targets) await G.insertEvent(t, body);
+        const s0 = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
+        const queue = () => {
+          const pid = "p" + Date.now();
+          const preview = { id: pid, calId: "pending", title: body.summary, description: body.description, start: +s0,
+            end: allDay ? +addDays(s0, 1) : +s0 + dur * 60e3, allDay, persons: [...sel] };
+          outbox.push({ pid, targets: [...targets], body, preview });
+          store.set("outbox", outbox);
+          applyEvents();
+        };
+        if (!navigator.onLine) { queue(); closeSheet(); render(); toast("Offline gespeichert – wird hochgeladen, sobald Internet da ist"); return; }
+        try {
+          for (const t of targets) await G.insertEvent(t, body);
+        } catch (e) {
+          if (!isNetworkError(e)) throw e;
+          queue(); closeSheet(); render(); toast("Kein Netz – wird später hochgeladen"); return;
+        }
         await loadData();
       }
       closeSheet(); render(); toast("Gespeichert ✓");
@@ -331,6 +428,10 @@ document.addEventListener("click", e => {
   if (t.closest("#account")) { showAccount(); return; }
 });
 
+window.addEventListener("online", () => {
+  if (state.mode === "live") G.isValid() ? loadData() : G.signIn(true);
+});
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.mode === "live" && Date.now() - state.loadedAt > 5 * 60e3) {
     G.isValid() ? loadData() : G.signIn(true);
@@ -344,8 +445,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 const redirectError = G.handleRedirect();
 if (!G.configured()) {
   state.mode = "demo"; loadData();
+} else if (G.wasSignedIn() && !navigator.onLine) {
+  if (!useCache()) showOfflineError();
 } else if (G.isValid()) {
-  state.mode = "loading"; render(); loadData();
+  if (!useCache(false)) { state.mode = "loading"; render(); }  // sofort den letzten Stand zeigen …
+  loadData();                                            // … und im Hintergrund aktualisieren
 } else if (G.wasSignedIn() && !redirectError) {
   G.signIn(true);
 } else {
