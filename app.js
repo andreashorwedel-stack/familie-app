@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.5";
+const VERSION = "2.5.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -830,19 +830,33 @@ function fitGrid() {
   // Woche: genau so hoch wie der Platz (7 Tage ohne Scrollen), Monat: höchstens so hoch
   if (g.classList.contains("pweek")) { g.style.height = h; g.style.maxHeight = ""; } else { g.style.maxHeight = h; g.style.height = ""; }
 }
-/** Falls Chrome die Seite doch einmal breiter als den Bildschirm angelegt hat: zurücksetzen und neu zeichnen. */
-function fixWidth() {
-  const vw = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth;
+/** Messwerte zur Breite (für die Fehlersuche, angezeigt unter „?“) */
+function viewportInfo() {
   const vv = window.visualViewport;
-  if (sw > vw + 2 || (vv && Math.abs(vv.scale - 1) > 0.02)) {
-    const m = document.querySelector('meta[name="viewport"]');
-    const c = m.content; m.content = c + ",width=" + screen.width; // Viewport neu setzen erzwingt neues Layout
-    requestAnimationFrame(() => { m.content = c; window.scrollTo(0, window.scrollY); render(); });
-  }
+  return { inner: innerWidth + "×" + innerHeight, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth,
+    screen: screen.width + "×" + screen.height, dpr: devicePixelRatio, scale: vv ? vv.scale.toFixed(2) : "–", vvw: vv ? Math.round(vv.width) : "–",
+    orient: (screen.orientation && screen.orientation.type) || (innerWidth > innerHeight ? "quer" : "hoch") };
 }
-for (const ev of ["pageshow", "orientationchange"]) window.addEventListener(ev, () => setTimeout(() => { render(); fixWidth(); }, 300));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(fixWidth, 300); });
-setTimeout(fixWidth, 800);
+
+/**
+ * Chrome legt die Seite hochkant manchmal breiter an als das Handy ist (alles wirkt verkleinert).
+ * Erkennen und einmal neu laden – das entspricht dem Schließen und neu Öffnen.
+ */
+function checkWidth() {
+  const w = document.documentElement.clientWidth, h = innerHeight;
+  const real = Math.min(screen.width, screen.height);          // kurze Seite des Bildschirms
+  const portrait = h > w || (screen.orientation && screen.orientation.type.startsWith("portrait"));
+  const vv = window.visualViewport;
+  const wrong = portrait && (w > real * 1.25 || (vv && vv.scale < 0.9));
+  if (!wrong) return;
+  let n = 0; try { n = +sessionStorage.getItem("familie.widthReloads") || 0; } catch {}
+  if (n >= 2) return;                                             // keine Endlosschleife
+  try { sessionStorage.setItem("familie.widthReloads", n + 1); } catch {}
+  location.reload();
+}
+for (const ev of ["pageshow", "orientationchange", "resize"]) window.addEventListener(ev, () => setTimeout(checkWidth, 400));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(checkWidth, 400); });
+setTimeout(checkWidth, 600);
 
 let lastLandscape = innerWidth > innerHeight;
 window.addEventListener("resize", () => {
@@ -1013,7 +1027,8 @@ function showAccount() {
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
     </div>
-    <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>`);
+    <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
+    <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>`);
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
 }

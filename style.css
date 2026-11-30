@@ -347,3 +347,4 @@ input,textarea{-webkit-user-select:text;user-select:text}
 /* Keine Farbpunkte vor Namen */
 .pname i,.chip i,.who i,.kidseg button i,.nby i,.kidonly i,.dots{display:none !important}
 .pname,.chip,.who{gap:0}
+.diag{font-size:11px;word-break:break-all;opacity:.7}
