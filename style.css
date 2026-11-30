@@ -353,3 +353,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .hwtick:disabled{opacity:.4}
 .hw.done{opacity:.55}
 .hw.done .hwt,.hw.done b{text-decoration:line-through}
+/* Heute aufgegebene Hausaufgaben */
+.newbadge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.03em;color:var(--band-ink);background:var(--band);border-radius:20px;padding:2px 8px;vertical-align:2px;text-decoration:none}
+.hw.new{background:color-mix(in srgb,var(--band) 12%,var(--panel));border-radius:10px;padding-inline:10px;box-shadow:inset 4px 0 0 var(--band);border-top-color:transparent;margin-bottom:4px}

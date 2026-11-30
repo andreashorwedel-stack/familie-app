@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.6";
+const VERSION = "2.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -595,16 +595,17 @@ function viewSchool() {
   const ticked = new Map(shared.hwDone.map(x => [x.id, x]));
   const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today))
     .map(x => ({ ...x, done: ticked.has(x.id) ? !!ticked.get(x.id).done : !!x.done }))
-    .sort((x, y) => (x.done - y.done) || x.date.localeCompare(y.date));
+    .map(x => ({ ...x, isNew: !x.done && x.given === dayKey(today) }))
+    .sort((x, y) => (x.done - y.done) || (y.isNew - x.isNew) || x.date.localeCompare(y.date));
   if (hws.length) {
     const openHw = state.open.hw;
     const offen = hws.filter(h => !h.done).length;
-    html += `<div class="card"><button class="fold" data-fold="hw" aria-expanded="${openHw}"><h3 class="ch">Hausaufgaben <small>${offen} offen${hws.length > offen ? ` · ${hws.length - offen} erledigt` : ""}</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
+    html += `<div class="card"><button class="fold" data-fold="hw" aria-expanded="${openHw}"><h3 class="ch">Hausaufgaben ${hws.some(h => h.isNew) ? `<span class="newbadge">${hws.filter(h => h.isNew).length} neu heute</span>` : ""}<small>${offen} offen${hws.length > offen ? ` · ${hws.length - offen} erledigt` : ""}</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
     if (openHw) html += `${hws.map(h => {
       const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
       const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
       const can = isParent() || h.person === me;
-      return `<div class="hw ${h.done ? "done" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+      return `<div class="hw ${h.done ? "done" : ""} ${h.isNew ? "new" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}${h.isNew ? ` <span class="newbadge">NEU heute</span>` : ""}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
     }).join("")}</div>`;
   }
 
