@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.3";
+const VERSION = "2.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -89,7 +89,7 @@ function watchShared() {
       shared[c] = list; shared.error = err ? err.message : (c === "notes" ? null : shared.error);
       if (c === "notes" && isParent()) backfillVisibility(list);
       if (state.tab !== "kalender") render();
-    }, c === "notes" && !isParent() ? me : null));
+    }, (c === "notes" || c === "school") && !isParent() ? me : null));
   }
 }
 
@@ -304,6 +304,7 @@ function toolbar() {
     .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>` : "";
   const nav = showNav ? `<div class="nav"><button data-nav="-1" aria-label="Zurück">‹</button><button data-nav="0" class="ttl" title="Zu heute">${title}</button><button data-nav="1" aria-label="Weiter">›</button></div>` : "";
   if (state.tab === "schule") {
+    if (!isParent()) return `<p class="kidonly"><i style="background:${PERSONS[me]?.color || "#888"}"></i>${esc(nameOf(me))} – deine Schulsachen</p>`;
     const kids = [3, 4, 5, 6];
     return `<div class="seg kidseg">${[[null, "Alle"], ...kids.map(k => [k, nameOf(k)])].map(([k, l]) =>
       `<button data-kid="${k ?? ""}" aria-pressed="${state.schoolKid === k}" ${k ? `style="--p:${PERSONS[k].color}"` : ""}>${k ? "<i></i>" : ""}${esc(l)}</button>`).join("")}</div>`;
@@ -559,7 +560,7 @@ function showDay(key) {
 
 function viewSchool() {
   const today = startOfDay(new Date());
-  const kid = state.schoolKid;
+  const kid = isParent() ? state.schoolKid : me;
   const f = kid == null ? null : [kid];
   const forMe = p => kid == null || p === kid;
   // Aus dem Kalender …
