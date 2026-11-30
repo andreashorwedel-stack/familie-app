@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.7.1";
+const VERSION = "2.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -60,7 +60,7 @@ const covered = () => { const n = neededRange(); return state.range && state.ran
 
 // ---------- Gemeinsame Daten (Pinnwand, Wünsche, Schule) ----------
 
-const shared = { notes: [], wishes: [], school: [], hwDone: [], ready: false };
+const shared = { notes: [], wishes: [], school: [], hwDone: [], family: [], ready: false };
 let me = store.get("me", null);          // Personen-Spalte des Nutzers
 const isParent = () => PARENTS.includes(me);
 const mine = x => state.mode === "demo" ? x.by === me : x.byEmail === D.myEmail();
@@ -84,13 +84,31 @@ async function startShared() {
 /** Kinder bekommen nur Zettel für alle oder für sich; Eltern alles. Neu starten, wenn sich „Wer bin ich“ ändert. */
 function watchShared() {
   unwatch.forEach(u => u()); unwatch = [];
-  for (const c of ["notes", "wishes", "school", "hwDone"]) {
+  for (const c of ["notes", "wishes", "school", "hwDone", "family"]) {
     unwatch.push(D.watch(c, (list, err) => {
-      shared[c] = list; shared.error = err ? err.message : (c === "notes" ? null : shared.error);
-      if (c === "notes" && isParent()) backfillVisibility(list);
+      shared[c] = list;
+      if (c === "family") { applySharedNames(); render(); return; } shared.error = err ? err.message : (c === "notes" ? null : shared.error);
+      if (c === "notes" && isParent()) { backfillVisibility(list); publishNames(); }
       if (state.tab !== "kalender") render();
     }, (c === "notes" || c === "school" || c === "hwDone") && !isParent() ? me : null));
   }
+}
+
+/** Namen aus dem gemeinsamen Speicher (von den Eltern abgelegt) – damit Kinder alle Namen kennen. */
+function applySharedNames() {
+  const doc = shared.family.find(x => x.id === "names");
+  if (!doc || !doc.names) return;
+  let changed = false;
+  for (const [k, v] of Object.entries(doc.names)) if (v && !names[k]) { names[k] = v; changed = true; }
+  if (changed) store.set("names", names);
+}
+/** Eltern legen die Namen aus ihren Kalendern im gemeinsamen Speicher ab. */
+function publishNames() {
+  if (!isParent() || !shared.ready) return;
+  const doc = shared.family.find(x => x.id === "names");
+  const all = { ...(doc?.names || {}), ...names };
+  if (doc && JSON.stringify(doc.names) === JSON.stringify(all)) return;
+  D.set("family", "names", { names: all }).catch(() => {});
 }
 
 /** Ältere Zettel bekommen das Sichtbarkeits-Feld (macht ein Eltern-Handy einmalig). */
