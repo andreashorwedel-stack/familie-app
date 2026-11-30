@@ -343,3 +343,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .sheet label.tog small{color:var(--muted);font-weight:500}
 .tog input{width:22px;height:22px;accent-color:var(--band);flex:none}
 .kidonly{display:flex;align-items:center;gap:8px;margin:4px 0;font-weight:600}.kidonly i{width:10px;height:10px;border-radius:50%}
+
+/* Keine Farbpunkte vor Namen */
+.pname i,.chip i,.who i,.kidseg button i,.nby i,.kidonly i,.dots{display:none !important}
+.pname,.chip,.who{gap:0}

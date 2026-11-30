@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.4.1";
+const VERSION = "2.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -233,9 +233,7 @@ const canWriteFor = p => !!targetsFor([p]);
 
 // ---------- Darstellung ----------
 
-function dots(persons) {
-  return `<span class="dots">${persons.map(p => `<i style="background:${PERSONS[p].color}"></i>`).join("")}</span>`;
-}
+function dots() { return ""; } // Farbpunkte entfernt – die Namen stehen überall dabei
 
 function eventRow(e, day, now = null) {
   const multi = +startOfDay(e.start) !== +lastDay(e);
@@ -298,7 +296,7 @@ function toolbar() {
   const f = state.filter;
   const label = f == null ? "Alle"
     : f.length === 1 ? `<i style="background:${PERSONS[f[0]].color}"></i>${esc(nameOf(f[0]))}`
-    : f.map(p => `<i style="background:${PERSONS[p].color}"></i>`).join("") + ` ${f.length}`;
+    : `${f.length} Personen`;
   const who = `<button class="who" id="who" aria-label="Personen wählen">${label} ▾</button>`;
   const seg = state.tab === "kalender" ? `<div class="seg">${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]]
     .map(([k, l]) => `<button data-cv="${k}" aria-pressed="${state.calView === k}">${l}</button>`).join("")}</div>` : "";
