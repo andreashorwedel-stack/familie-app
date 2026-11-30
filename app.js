@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.4";
+const VERSION = "2.4.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -832,6 +832,20 @@ function fitGrid() {
   // Woche: genau so hoch wie der Platz (7 Tage ohne Scrollen), Monat: höchstens so hoch
   if (g.classList.contains("pweek")) { g.style.height = h; g.style.maxHeight = ""; } else { g.style.maxHeight = h; g.style.height = ""; }
 }
+/** Falls Chrome die Seite doch einmal breiter als den Bildschirm angelegt hat: zurücksetzen und neu zeichnen. */
+function fixWidth() {
+  const vw = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth;
+  const vv = window.visualViewport;
+  if (sw > vw + 2 || (vv && Math.abs(vv.scale - 1) > 0.02)) {
+    const m = document.querySelector('meta[name="viewport"]');
+    const c = m.content; m.content = c + ",width=" + screen.width; // Viewport neu setzen erzwingt neues Layout
+    requestAnimationFrame(() => { m.content = c; window.scrollTo(0, window.scrollY); render(); });
+  }
+}
+for (const ev of ["pageshow", "orientationchange"]) window.addEventListener(ev, () => setTimeout(() => { render(); fixWidth(); }, 300));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(fixWidth, 300); });
+setTimeout(fixWidth, 800);
+
 let lastLandscape = innerWidth > innerHeight;
 window.addEventListener("resize", () => {
   const l = innerWidth > innerHeight;
