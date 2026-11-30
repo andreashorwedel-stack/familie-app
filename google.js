@@ -83,7 +83,7 @@ const toRaw = (ev, calId, persons) => {
   const allDay = !!ev.start.date;
   const start = allDay ? new Date(ev.start.date + "T00:00:00") : new Date(ev.start.dateTime);
   const end = allDay ? new Date(ev.end.date + "T00:00:00") : new Date(ev.end.dateTime);
-  return { id: ev.id, calId, title: ev.summary || "", start, end, allDay, persons, location: ev.location, description: ev.description };
+  return { id: ev.id, calId, title: ev.summary || "", start, end, allDay, persons, location: ev.location, description: ev.description, recurring: !!ev.recurringEventId };
 };
 
 export async function listEvents(calId, from, to, persons) {

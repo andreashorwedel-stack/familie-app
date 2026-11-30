@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.8.1";
+const VERSION = "2.9";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -938,6 +938,7 @@ function showEvent(key) {
   const when = e.allDay
     ? (multi ? `${fmtDay(e.start)} bis ${fmtDay(lastDay(e))}` : `${fmtDay(e.start)}, ganztägig`)
     : `${fmtDay(e.start)}, ${fmtTime(e.start)}–${fmtTime(e.end)}`;
+  state.editing = e;
   const canDelete = state.mode === "demo" || e.pending || e.refs.every(r => state.cals.family.find(c => c.id === r.calId)?.canWrite);
   const desc = (e.description || "").replace(/<[^>]+>/g, " ").trim();
   openSheet(`
@@ -951,6 +952,7 @@ function showEvent(key) {
     ${desc ? `<p class="muted pre">${esc(desc.slice(0, 400))}</p>` : ""}
     <div class="actions">
       ${canDelete ? `<button class="danger" id="del">Löschen</button>` : ""}
+      ${canDelete && !e.pending ? `<button id="edit">Bearbeiten</button>` : ""}
       <button class="primary" data-close>Schließen</button>
     </div>
     <p class="muted small" id="delmsg"></p>`);
@@ -972,33 +974,40 @@ function showEvent(key) {
   };
 }
 
-function showAdd(date = new Date()) {
-  const sel = new Set();
-  let driver = null, school = "normal";
+function showAdd(date = new Date(), edit = null) {
+  const sel = new Set(edit ? edit.persons : []);
+  let driver = edit?.driver || null, school = edit ? edit.kind : "normal";
   const d = dayKey(date);
+  const hhmm = x => `${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`;
+  const durMin = edit && !edit.allDay ? Math.round((edit.end - edit.start) / 60e3) : 60;
+  const durOpts = [[30, "30 Minuten"], [60, "1 Stunde"], [90, "1½ Stunden"], [120, "2 Stunden"], [180, "3 Stunden"]];
+  if (!durOpts.some(([m]) => m === durMin)) durOpts.push([durMin, `${Math.floor(durMin / 60)} Std ${durMin % 60 ? (durMin % 60) + " Min" : ""}`.trim()]);
+  const editTitle = edit ? (edit.kind === "homework" ? edit.title.replace(/\s*\bH[ÜU]\b/, "").trim() : edit.title) : "";
   openSheet(`
-    <h2>Neuer Termin</h2>
+    <h2>${edit ? "Termin bearbeiten" : "Neuer Termin"}</h2>
+    ${edit?.recurring ? `<p class="muted small">Wiederkehrender Termin: Die Änderung gilt nur für diesen einen Termin.</p>` : ""}
     <label for="f-title">Was?</label>
-    <input id="f-title" type="text" placeholder="z.B. Zahnarzt" autocomplete="off" enterkeyhint="done">
+    <input id="f-title" type="text" placeholder="z.B. Zahnarzt" autocomplete="off" enterkeyhint="done" value="${esc(editTitle)}">
     <label>Für wen?</label>
     <div class="chips" id="f-persons">${PERSONS.map((p, i) => {
       const ok = canWriteFor(i) || (i >= 5 && i <= 6 && targetsFor([5, 6]));
-      return `<button class="chip" data-p="${i}" aria-pressed="false" ${ok ? "" : "disabled"}><i style="background:${p.color}"></i>${nameOf(i)}${ok ? "" : " 🔒"}</button>`;
+      return `<button class="chip" data-p="${i}" aria-pressed="${sel.has(i)}" ${ok ? "" : "disabled"}><i style="background:${p.color}"></i>${nameOf(i)}${ok ? "" : " 🔒"}</button>`;
     }).join("")}</div>
     <p class="muted small">🔒 = dort darfst du nicht eintragen</p>
     <div class="row">
       <div><label for="f-date">Tag</label><input id="f-date" type="date" value="${d}"></div>
-      <div><label for="f-time">Uhrzeit</label><input id="f-time" type="time" value="16:00"></div>
+      <div><label for="f-time">Uhrzeit</label><input id="f-time" type="time" value="${edit && !edit.allDay ? hhmm(edit.start) : "16:00"}" ${edit?.allDay ? "disabled" : ""}></div>
     </div>
-    <label class="check"><input type="checkbox" id="f-allday"> ganztägig</label>
+    <label class="check"><input type="checkbox" id="f-allday" ${edit?.allDay ? "checked" : ""}> ganztägig</label>
     <label for="f-dur">Dauer</label>
-    <select id="f-dur"><option value="30">30 Minuten</option><option value="60" selected>1 Stunde</option><option value="90">1½ Stunden</option><option value="120">2 Stunden</option><option value="180">3 Stunden</option></select>
+    <select id="f-dur" ${edit?.allDay ? "disabled" : ""}>${durOpts.map(([m, l]) => `<option value="${m}" ${m === durMin ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label>Fahrdienst</label>
-    <div class="chips" id="f-driver"><button class="chip" data-d="" aria-pressed="true">niemand</button>${drivers().map(x => `<button class="chip" data-d="${x}" aria-pressed="false">🚗 ${x}</button>`).join("")}</div>
-    <label for="f-rep">Wiederholen</label>
-    <select id="f-rep"><option value="">nie</option><option value="RRULE:FREQ=WEEKLY">jede Woche</option><option value="RRULE:FREQ=WEEKLY;INTERVAL=2">alle 2 Wochen</option></select>
+    <div class="chips" id="f-driver"><button class="chip" data-d="" aria-pressed="${!driver}">niemand</button>${[...new Set([...drivers(), ...(driver ? [driver] : [])])].map(x => `<button class="chip" data-d="${x}" aria-pressed="${driver === x}">🚗 ${x}</button>`).join("")}</div>
+    ${edit ? "" : `<label for="f-rep">Wiederholen</label>
+    <select id="f-rep"><option value="">nie</option><option value="RRULE:FREQ=WEEKLY">jede Woche</option><option value="RRULE:FREQ=WEEKLY;INTERVAL=2">alle 2 Wochen</option></select>`}
     <label>Schule</label>
-    <div class="chips" id="f-school"><button class="chip" data-s="normal" aria-pressed="true">normal</button><button class="chip hw" data-s="homework" aria-pressed="false">HÜ</button><button class="chip ex" data-s="exam" aria-pressed="false">Klassenarbeit</button></div>
+    <div class="chips" id="f-school">${[["normal", "normal", ""], ["homework", "HÜ", "hw"], ["exam", "Klassenarbeit", "ex"]].map(([k, l, c]) =>
+      `<button class="chip ${c}" data-s="${k}" aria-pressed="${school === k}">${l}</button>`).join("")}</div>
     <p class="err" id="f-err"></p>
     <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="f-save">Speichern</button></div>`);
 
@@ -1016,9 +1025,12 @@ function showAdd(date = new Date()) {
     if (!targets) { err.textContent = "Für diese Auswahl darfst du keinen Termin eintragen."; return; }
     if (school === "exam") title = "Klassenarbeit " + title;
     if (school === "homework" && !/\bHÜ\b/.test(title)) title += " HÜ";
-    const date = $("#f-date").value, allDay = $("#f-allday").checked, time = $("#f-time").value, dur = +$("#f-dur").value, rep = $("#f-rep").value;
+    const date = $("#f-date").value, allDay = $("#f-allday").checked, time = $("#f-time").value, dur = +$("#f-dur").value, rep = edit ? "" : $("#f-rep").value;
     const body = { summary: title };
-    if (driver) body.description = "🚗 " + driver;
+    // Beschreibung: bisherigen Text behalten, nur die Fahrdienst-Zeile ersetzen
+    const baseDesc = (edit?.description || "").replace(/(?:🚗|Fahrdienst\s*:)\s*[\p{L}]+/u, "").trim();
+    const desc = [baseDesc, driver ? "🚗 " + driver : ""].filter(Boolean).join("\n");
+    if (desc || edit) body.description = desc;
     if (allDay) {
       const next = dayKey(addDays(new Date(date + "T00:00:00"), 1));
       body.start = { date }; body.end = { date: next };
@@ -1029,6 +1041,28 @@ function showAdd(date = new Date()) {
     }
     if (rep) body.recurrence = [rep];
     const btn = $("#f-save"); btn.disabled = true; btn.textContent = "Speichert …";
+    if (edit) {
+      try {
+        if (state.mode === "demo") {
+          const s = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
+          state.events = processEvents(state.events.filter(x => x !== edit).map(x => ({ ...x })).concat([...sel].map(p => ({
+            id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, start: s,
+            end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }))));
+        } else {
+          if (!navigator.onLine) throw new Error("Ändern geht nur mit Internet");
+          const oldCals = [...new Set(edit.refs.map(r => r.calId))].sort().join("|");
+          if ([...targets].sort().join("|") === oldCals) {
+            for (const r of edit.refs) await G.patchEvent(r.calId, r.id, body);        // gleiche Kalender: ändern
+          } else {
+            for (const t of targets) await G.insertEvent(t, body);                     // andere Personen: verschieben
+            for (const r of edit.refs) await G.deleteEvent(r.calId, r.id);
+          }
+          await loadData();
+        }
+        closeSheet(); render(); toast("Geändert ✓");
+      } catch (e) { err.textContent = "Ändern ging nicht: " + e.message; btn.disabled = false; btn.textContent = "Speichern"; }
+      return;
+    }
     try {
       if (state.mode === "demo") {
         const s = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
@@ -1093,6 +1127,7 @@ document.addEventListener("click", e => {
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
 
   if (t.closest("#settings")) { showSettings(); return; }
+  if (t.closest("#edit")) { const ev = state.editing; closeSheet(); setTimeout(() => showAdd(ev.start, ev), 220); return; }
   const hk = t.closest("[data-hwtick]");
   if (hk) {
     const id = hk.dataset.hwtick;
