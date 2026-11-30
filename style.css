@@ -348,3 +348,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .pname i,.chip i,.who i,.kidseg button i,.nby i,.kidonly i,.dots{display:none !important}
 .pname,.chip,.who{gap:0}
 .diag{font-size:11px;word-break:break-all;opacity:.7}
+.hwtick{width:30px;height:30px;flex:none;border-radius:8px;border:2px solid var(--muted);background:var(--panel);color:var(--band-ink);font-size:18px;font-weight:700;line-height:1;margin-top:2px}
+.hwtick.on{background:var(--band);border-color:var(--band)}
+.hwtick:disabled{opacity:.4}
+.hw.done{opacity:.55}
+.hw.done .hwt,.hw.done b{text-decoration:line-through}

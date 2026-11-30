@@ -178,3 +178,14 @@ export async function savePushPrefs(prefs) {
 export function pushPrefs() {
   try { return JSON.parse(localStorage.getItem("familie.pushPrefs")) || {}; } catch { return {}; }
 }
+
+/** Dokument mit fester ID anlegen oder ersetzen (z.B. Haken für eine Hausaufgabe). */
+export async function set(collection, id, data) {
+  if (backend === "demo") {
+    const list = (demoRead(collection) || []).filter(x => x.id !== id);
+    list.push({ id, ...data, byEmail: "demo" });
+    demoWrite(collection, list); return;
+  }
+  const { db, fs } = backend;
+  await fs.setDoc(fs.doc(db, collection, id), { ...data, byEmail: myEmail(), at: fs.serverTimestamp() });
+}

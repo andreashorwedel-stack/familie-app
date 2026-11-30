@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.5.1";
+const VERSION = "2.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -60,7 +60,7 @@ const covered = () => { const n = neededRange(); return state.range && state.ran
 
 // ---------- Gemeinsame Daten (Pinnwand, Wünsche, Schule) ----------
 
-const shared = { notes: [], wishes: [], school: [], ready: false };
+const shared = { notes: [], wishes: [], school: [], hwDone: [], ready: false };
 let me = store.get("me", null);          // Personen-Spalte des Nutzers
 const isParent = () => PARENTS.includes(me);
 const mine = x => state.mode === "demo" ? x.by === me : x.byEmail === D.myEmail();
@@ -84,12 +84,12 @@ async function startShared() {
 /** Kinder bekommen nur Zettel für alle oder für sich; Eltern alles. Neu starten, wenn sich „Wer bin ich“ ändert. */
 function watchShared() {
   unwatch.forEach(u => u()); unwatch = [];
-  for (const c of ["notes", "wishes", "school"]) {
+  for (const c of ["notes", "wishes", "school", "hwDone"]) {
     unwatch.push(D.watch(c, (list, err) => {
       shared[c] = list; shared.error = err ? err.message : (c === "notes" ? null : shared.error);
       if (c === "notes" && isParent()) backfillVisibility(list);
       if (state.tab !== "kalender") render();
-    }, (c === "notes" || c === "school") && !isParent() ? me : null));
+    }, (c === "notes" || c === "school" || c === "hwDone") && !isParent() ? me : null));
   }
 }
 
@@ -591,7 +591,11 @@ function viewSchool() {
   html += `</div>`;
 
   // Hausaufgaben (aus WebUntis), fällig ab heute
-  const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today)).sort((x, y) => x.date.localeCompare(y.date));
+  // Erledigt = in WebUntis erledigt oder in der App abgehakt; erledigte ans Ende
+  const ticked = new Map(shared.hwDone.map(x => [x.id, x]));
+  const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today))
+    .map(x => ({ ...x, done: ticked.has(x.id) ? !!ticked.get(x.id).done : !!x.done }))
+    .sort((x, y) => (x.done - y.done) || x.date.localeCompare(y.date));
   if (hws.length) {
     const openHw = state.open.hw;
     const offen = hws.filter(h => !h.done).length;
@@ -599,7 +603,8 @@ function viewSchool() {
     if (openHw) html += `${hws.map(h => {
       const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
       const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
-      return `<div class="hw ${h.done ? "done" : ""}">${dots([h.person])}<span class="w"><b>${esc(h.subject || "Hausaufgabe")}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+      const can = isParent() || h.person === me;
+      return `<div class="hw ${h.done ? "done" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
     }).join("")}</div>`;
   }
 
@@ -1040,6 +1045,15 @@ document.addEventListener("click", e => {
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
 
   if (t.closest("#settings")) { showSettings(); return; }
+  const hk = t.closest("[data-hwtick]");
+  if (hk) {
+    const id = hk.dataset.hwtick;
+    const h = shared.school.find(x => x.id === id);
+    const cur = shared.hwDone.find(x => x.id === id);
+    const now = cur ? !!cur.done : !!h?.done;
+    D.set("hwDone", id, { done: !now, person: h.person, visibleTo: [h.person], by: me }).catch(e => toast("Ging nicht: " + e.message));
+    return;
+  }
   const kb = t.closest("[data-kid]");
   if (kb) { state.schoolKid = kb.dataset.kid === "" ? null : +kb.dataset.kid; store.set("schoolKid", state.schoolKid); render(); return; }
   const fold = t.closest("[data-fold]");
