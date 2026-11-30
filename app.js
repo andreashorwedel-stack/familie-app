@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.7";
+const VERSION = "2.7.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -845,24 +845,52 @@ function viewportInfo() {
 }
 
 /**
- * Chrome legt die Seite hochkant manchmal breiter an als das Handy ist (alles wirkt verkleinert).
- * Erkennen und einmal neu laden – das entspricht dem Schließen und neu Öffnen.
+ * Chrome legt die Seite hochkant manchmal breiter an als das Handy ist (alles wirkt verkleinert),
+ * vor allem beim Zurückholen aus dem Hintergrund.
+ * 1. Richtige Hochkant-Breite merken  2. Abweichung erkennen  3. Layout neu erzwingen  4. notfalls neu laden
  */
-function checkWidth() {
-  const w = document.documentElement.clientWidth, h = innerHeight;
-  const real = Math.min(screen.width, screen.height);          // kurze Seite des Bildschirms
-  const portrait = h > w || (screen.orientation && screen.orientation.type.startsWith("portrait"));
-  const vv = window.visualViewport;
-  const wrong = portrait && (w > real * 1.25 || (vv && vv.scale < 0.9));
-  if (!wrong) return;
-  let n = 0; try { n = +sessionStorage.getItem("familie.widthReloads") || 0; } catch {}
-  if (n >= 2) return;                                             // keine Endlosschleife
-  try { sessionStorage.setItem("familie.widthReloads", n + 1); } catch {}
-  location.reload();
+const isPortrait = () => (screen.orientation ? screen.orientation.type.startsWith("portrait") : innerHeight > innerWidth);
+function goodWidth() {
+  let g = 0; try { g = +localStorage.getItem("familie.goodW") || 0; } catch {}
+  const short = Math.min(screen.width, screen.height);
+  return g && short ? Math.min(g, short) : (g || short);
 }
-for (const ev of ["pageshow", "orientationchange", "resize"]) window.addEventListener(ev, () => setTimeout(checkWidth, 400));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(checkWidth, 400); });
+function looksWrong() {
+  if (!isPortrait()) return false;
+  const w = document.documentElement.clientWidth, vv = window.visualViewport;
+  return w > goodWidth() * 1.2 || (vv && vv.scale < 0.9);
+}
+function rememberGood() {
+  if (!isPortrait() || looksWrong()) return;
+  const w = document.documentElement.clientWidth;
+  if (w > 200 && w < 700) try { localStorage.setItem("familie.goodW", w); } catch {}
+}
+function relayout() {
+  // Viewport-Angabe neu einsetzen zwingt Chrome, die Breite neu zu berechnen
+  const old = document.querySelector('meta[name="viewport"]');
+  const m = document.createElement("meta"); m.name = "viewport"; m.content = old.content;
+  old.remove(); document.head.appendChild(m);
+  document.body.style.display = "none"; void document.body.offsetHeight; document.body.style.display = "";
+}
+function checkWidth() {
+  if (!looksWrong()) { rememberGood(); return; }
+  const info = JSON.stringify({ t: new Date().toLocaleTimeString("de-DE"), ...viewportInfo(), good: goodWidth() });
+  try { localStorage.setItem("familie.lastWide", info); } catch {}
+  relayout(); render();
+  setTimeout(() => {
+    if (!looksWrong()) return;
+    let st = { n: 0, at: 0 }; try { st = JSON.parse(sessionStorage.getItem("familie.widthReloads")) || st; } catch {}
+    if (Date.now() - st.at > 60e3) st = { n: 0, at: Date.now() };   // Zähler nach einer Minute zurücksetzen
+    if (st.n >= 2) return;                                          // keine Endlosschleife
+    st.n++; try { sessionStorage.setItem("familie.widthReloads", JSON.stringify(st)); } catch {}
+    location.reload();
+  }, 700);
+}
+for (const ev of ["pageshow", "orientationchange", "resize", "focus"]) window.addEventListener(ev, () => setTimeout(checkWidth, 300));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(checkWidth, 150); setTimeout(checkWidth, 1200); } });
+window.visualViewport?.addEventListener("resize", () => setTimeout(checkWidth, 300));
 setTimeout(checkWidth, 600);
+setInterval(() => { if (document.visibilityState === "visible") checkWidth(); }, 5000);
 
 let lastLandscape = innerWidth > innerHeight;
 window.addEventListener("resize", () => {
@@ -1034,7 +1062,8 @@ function showAccount() {
       <button class="primary" data-close>Schließen</button>
     </div>
     <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
-    <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>`);
+    <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")} · gut ${goodWidth()}</p>
+    ${(() => { try { const x = localStorage.getItem("familie.lastWide"); return x ? `<p class="muted small diag">Zuletzt korrigiert: ${esc(x)}</p>` : ""; } catch { return ""; } })()}`);
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
 }
