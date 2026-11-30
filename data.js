@@ -111,12 +111,14 @@ export function watch(collection, cb, onlyFor = null) {
     const u = fs.onSnapshot(fs.collection(db, collection), snap => cb(snap.docs.map(toItem)), fail);
     return () => { off(); u(); };
   }
-  // Kinder: zwei Abfragen (für alle + für mich), die Firebase-Regeln erlauben genau das
-  const parts = [[], []];
+  // Kinder: zwei Abfragen (für alle + für mich). Wird eine davon abgelehnt (z.B. weil es „für alle“
+  // in dieser Sammlung nicht gibt), zählt nur die andere – die Liste wird dadurch nicht geleert.
+  const parts = [[], []], failed = [false, false];
   const merge = () => { const m = new Map(); parts.flat().forEach(x => m.set(x.id, x)); cb([...m.values()]); };
   const us = [0, onlyFor].map((v, i) => fs.onSnapshot(
     fs.query(fs.collection(db, collection), fs.where("visibleTo", "array-contains", v)),
-    snap => { parts[i] = snap.docs.map(toItem); merge(); }, fail));
+    snap => { parts[i] = snap.docs.map(toItem); failed[i] = false; merge(); },
+    err => { failed[i] = true; parts[i] = []; if (failed.every(Boolean)) fail(err); else merge(); }));
   return () => { off(); us.forEach(u => u()); };
 }
 
