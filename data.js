@@ -53,6 +53,7 @@ function demoSchool() {
     { id: "hw-5-2", type: "hw", person: 5, date: d(3), given: d(-2), subject: "Englisch", text: "Vokabeln S. 220 lernen", done: false },
     { id: "hw-4-1", type: "hw", person: 4, date: d(2), subject: "Mathematik", text: "AB fertig machen", done: false },
     { id: "tt-3", type: "timetable", person: 3, week: mon, lessons, cells: tt3 },
+    { id: "ferien", type: "ferien", list: [{ name: "Weihnachtsferien", start: d(8), end: d(25) }] },
     { id: "sync", type: "status", demo: true, at: Date.now() },
   ];
 }

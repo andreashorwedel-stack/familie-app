@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "2.9";
+const VERSION = "3.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -39,6 +39,8 @@ const state = {
   calView: store.get("calView", "liste"), // liste | woche | monat
   schoolKid: store.get("schoolKid", null),  // Schule: null = alle, sonst Kind
   open: store.get("open", { hw: false, tt: true }), // auf-/zugeklappte Bereiche in „Schule“
+  showHol: store.get("showHol", true),      // Feiertage RLP anzeigen
+  showFerien: store.get("showFerien", true), // Schulferien (aus WebUntis) anzeigen
   anchor: startOfDay(new Date()),          // angezeigte Woche/Monat
   selDay: startOfDay(new Date()),          // ausgewählter Tag in der Monatsansicht
   range: null,                             // geladener Zeitraum {from, to}
@@ -89,7 +91,7 @@ function watchShared() {
       shared[c] = list;
       if (c === "family") { applySharedNames(); render(); return; } shared.error = err ? err.message : (c === "notes" ? null : shared.error);
       if (c === "notes" && isParent()) { backfillVisibility(list); publishNames(); }
-      if (state.tab !== "kalender") render();
+      if (state.tab !== "kalender" || c === "school") render();
     }, (c === "notes" || c === "school" || c === "hwDone") && !isParent() ? me : null));
   }
 }
@@ -277,7 +279,17 @@ function viewCalendar() {
   return state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
 }
 
-function holidaysAround(d) { return { ...holidays(d.getFullYear() - 1), ...holidays(d.getFullYear()), ...holidays(d.getFullYear() + 1) }; }
+function holidaysAround(d) {
+  if (!state.showHol) return {};
+  return { ...holidays(d.getFullYear() - 1), ...holidays(d.getFullYear()), ...holidays(d.getFullYear() + 1) };
+}
+/** Schulferien am Tag d (Name) – aus WebUntis, abschaltbar */
+function ferienAt(d) {
+  if (!state.showFerien) return null;
+  const k = dayKey(d);
+  const f = (shared.school.find(x => x.type === "ferien")?.list || []).find(x => x.start <= k && k <= x.end);
+  return f ? f.name : null;
+}
 
 function viewList() {
   const today = startOfDay(new Date());
@@ -292,12 +304,13 @@ function viewList() {
     const past = i === 0 ? list.filter(e => !e.allDay && e.end <= now) : [];
     if (past.length && !state.showPast) list = list.filter(e => !past.includes(e));
     const h = hol[dayKey(d)];
+    const fe = ferienAt(d);
     if (!list.length && !past.length && !h && i > 1) continue;
     const label = i === 0 ? "Heute" : i === 1 ? "Morgen" : WD[d.getDay()];
     const we = d.getDay() === 0 || d.getDay() === 6;
     const pastBtn = past.length ? `<button class="pastbtn" id="togglepast">${state.showPast ? "Vergangene ausblenden" : `${past.length} vorbei – anzeigen`}</button>` : "";
     html += `<section class="day ${i === 0 ? "today" : ""}">
-      <h3 class="${we || h ? "red" : ""}">${label}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · " + h : ""}</span>${pastBtn}</h3>
+      <h3 class="${we || h ? "red" : ""}">${label}<span>${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}${h ? " · 🎉 " + esc(h) : ""}</span>${fe ? `<span class="fer">${esc(fe)}</span>` : ""}${pastBtn}</h3>
       ${list.length ? list.map(e => eventRow(e, d, now)).join("") : `<p class="empty">${past.length ? "Für heute ist alles vorbei" : "Nichts geplant"}</p>`}
     </section>`;
   }
@@ -391,6 +404,11 @@ function showSettings(which = lage()) {
       ${isParent() ? `<p class="muted small">Schul-Nachrichten für:</p><div class="chips" id="prefkids">${[3, 4, 5, 6].map(k =>
         `<button class="chip" data-prefkid="${k}" aria-pressed="${!pr.kids || pr.kids.includes(k)}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>` : ""}`;
     })()}
+    <label>Im Kalender anzeigen</label>
+    <div class="toglist">
+      <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
+      <label class="tog"><input type="checkbox" id="opt-fer" ${state.showFerien ? "checked" : ""}><span>🌴 Schulferien</span></label>
+    </div>
     <label>Farbschema</label>
     <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
       `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
@@ -404,6 +422,8 @@ function showSettings(which = lage()) {
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  $("#opt-hol").onchange = e => { state.showHol = e.target.checked; store.set("showHol", state.showHol); render(); };
+  $("#opt-fer").onchange = e => { state.showFerien = e.target.checked; store.set("showFerien", state.showFerien); render(); };
   const savePrefs = upd => {
     const pr = { ...D.pushPrefs(), ...upd };
     D.savePushPrefs(pr).catch(e => { $("#pusherr").textContent = "Speichern ging nicht: " + e.message; });
@@ -519,13 +539,16 @@ function grid(days, lanes, week) {
         if (+d === +startOfDay(e.start) || +d === +days[0]) runs(vis).forEach(([f, t]) => spans.push({ e, from: f, to: t, multi: true, color: colorOf(e, e.persons[0]) }));
       } else runs(vis).forEach(([f, t]) => spans.push({ e, from: f, to: t }));
     }
+    const hName = hol[dayKey(d)];
+    if (hName && colOf(0) >= 0) spans.unshift({ e: { title: "🎉 " + hName, allDay: true, kind: "holiday", persons: [0], refs: [{ calId: "hol", id: dayKey(d) }], start: d }, from: colOf(0), to: colOf(0) });
     const { placed, over } = layoutDay(spans, cols.length, lanes);
     const hidden = new Set(spans.map(x => x.e)).size - new Set(placed.map(x => x.e)).size;
     const h = hol[dayKey(d)];
     const red = d.getDay() === 0 || d.getDay() === 6 || h;
-    const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we"].filter(Boolean).join(" ");
+    const fe = ferienAt(d);
+    const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we", fe && "ferien"].filter(Boolean).join(" ");
     html += `<div class="prow ${cls}" style="--lanes:${lanes}">
-      <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span>${lanes === 1 && hidden ? `<em class="pmore1">+${hidden}</em>` : ""}</button>
+      <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span>${fe ? `<em class="ferl" title="${esc(fe)}">Ferien</em>` : ""}${lanes === 1 && hidden ? `<em class="pmore1">+${hidden}</em>` : ""}</button>
       ${cols.map((_, c) => `<div class="pcell" style="grid-column:${c + 2};grid-row:1/-1"></div>`).join("")}
       ${placed.map(pl => {
         const e = pl.e, many = pl.to > pl.from;
@@ -1186,6 +1209,7 @@ document.addEventListener("click", e => {
   const day = t.closest("[data-day]");
   if (day && !t.closest(".sheet")) { showDay(day.dataset.day); return; }
   const ev = t.closest("[data-ev]");
+  if (ev && ev.dataset.ev.startsWith("hol|")) { showDay(ev.dataset.ev.slice(4)); return; }
   if (ev) { showEvent(ev.dataset.ev); return; }
   if (t.closest("#fab")) { showAdd(); return; }
   if (t.closest("#more")) { state.days += 28; if (state.days > 62) loadData(); else render(); return; }
