@@ -424,7 +424,11 @@ function showSettings(which = lage()) {
     <label>Uhrzeiten anzeigen</label>
     ${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) => `<div class="trow"><span>${l}</span><div class="seg">${
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
+    <label>App-Version</label>
+    <div class="pushrow"><span>Familienkalender · Handy-App ${VERSION}</span><button class="mini" id="appupd">Nach Update suchen</button></div>
+    <p class="small" id="appupdmsg"></p>
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
+  $("#appupd").onclick = checkAppUpdate;
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
   const mc = $("#moncopy");
   if (mc) mc.onclick = () => { const i = $("#monlink"); navigator.clipboard?.writeText(i.value).then(() => toast("Link kopiert ✓"), () => { i.select(); }); };
@@ -1197,11 +1201,9 @@ function showAccount() {
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
     </div>
-    <div class="pushrow"><span>Familienkalender · Handy-App ${VERSION}</span><button class="mini" id="appupd">Nach Update suchen</button></div>
-    <p class="small" id="appupdmsg"></p>
+    <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
     <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")} · gut ${goodWidth()}</p>
     ${(() => { try { const x = localStorage.getItem("familie.lastWide"); return x ? `<p class="muted small diag">Zuletzt korrigiert: ${esc(x)}</p>` : ""; } catch { return ""; } })()}`);
-  $("#appupd").onclick = checkAppUpdate;
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
 }
