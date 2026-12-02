@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.4";
+const VERSION = "3.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -401,7 +401,7 @@ function applyTheme() {
   const t = design === "aktuell" ? store.get("theme", "auto") : "light";
   if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
   const acc = store.get("accents", {})[design] || null;
-  for (const k of ["--band", "--band-ink", "--soft", "--today-line"]) root.style.removeProperty(k);
+  for (const k of ["--band", "--band-ink", "--soft", "--today-line", "--seg-on"]) root.style.removeProperty(k);
   if (acc) {
     root.style.setProperty("--band", acc);
     if (design !== "tafel") root.style.setProperty("--band-ink", LIGHT_ACCENTS.includes(acc) ? "#1D222B" : "#FFFFFF");
@@ -409,6 +409,7 @@ function applyTheme() {
     if (design === "aktuell") root.style.setProperty("--today-line", acc);
   }
   const dark = design === "aktuell" && (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches));
+  if (acc && dark) root.style.setProperty("--seg-on", `color-mix(in srgb, ${acc} 30%, var(--panel))`);
   const head = { glas: "#1A1440", papier: "#F5EFE3", tafel: "#0A0A0A" }[design] || acc || (design === "bento" ? "#FF6B6B" : dark ? "#C9721F" : "#E98A2E");
   document.querySelector('meta[name="theme-color"]').setAttribute("content", head);
 }
