@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.0";
+const VERSION = "3.0.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -997,6 +997,18 @@ function showEvent(key) {
   };
 }
 
+/** Eigene Zeitauswahl (Stunde : Minute) – die eingebaute von Android passt bei großer Schrift nicht aufs Display */
+function timePicker(value, disabled) {
+  const [h, m] = value.split(":").map(Number);
+  const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b);
+  const p2 = n => String(n).padStart(2, "0");
+  return `<div class="tpick">
+    <select id="f-hh" aria-label="Stunde" ${disabled ? "disabled" : ""}>${Array.from({ length: 24 }, (_, i) => `<option value="${p2(i)}" ${i === h ? "selected" : ""}>${p2(i)}</option>`).join("")}</select>
+    <b>:</b>
+    <select id="f-mm" aria-label="Minute" ${disabled ? "disabled" : ""}>${mins.map(i => `<option value="${p2(i)}" ${i === m ? "selected" : ""}>${p2(i)}</option>`).join("")}</select>
+  </div>`;
+}
+
 function showAdd(date = new Date(), edit = null) {
   const sel = new Set(edit ? edit.persons : []);
   let driver = edit?.driver || null, school = edit ? edit.kind : "normal";
@@ -1019,7 +1031,7 @@ function showAdd(date = new Date(), edit = null) {
     <p class="muted small">🔒 = dort darfst du nicht eintragen</p>
     <div class="row">
       <div><label for="f-date">Tag</label><input id="f-date" type="date" value="${d}"></div>
-      <div><label for="f-time">Uhrzeit</label><input id="f-time" type="time" value="${edit && !edit.allDay ? hhmm(edit.start) : "16:00"}" ${edit?.allDay ? "disabled" : ""}></div>
+      <div><label for="f-hh">Uhrzeit</label>${timePicker(edit && !edit.allDay ? hhmm(edit.start) : "16:00", !!edit?.allDay)}</div>
     </div>
     <label class="check"><input type="checkbox" id="f-allday" ${edit?.allDay ? "checked" : ""}> ganztägig</label>
     <label for="f-dur">Dauer</label>
@@ -1037,7 +1049,7 @@ function showAdd(date = new Date(), edit = null) {
   $("#f-persons").onclick = e => { const b = e.target.closest("[data-p]"); if (!b || b.disabled) return; const i = +b.dataset.p; sel.has(i) ? sel.delete(i) : sel.add(i); b.setAttribute("aria-pressed", sel.has(i)); };
   $("#f-driver").onclick = e => { const b = e.target.closest("[data-d]"); if (!b) return; driver = b.dataset.d || null; document.querySelectorAll("#f-driver .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
   $("#f-school").onclick = e => { const b = e.target.closest("[data-s]"); if (!b) return; school = b.dataset.s; document.querySelectorAll("#f-school .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
-  $("#f-allday").onchange = e => { $("#f-time").disabled = $("#f-dur").disabled = e.target.checked; };
+  $("#f-allday").onchange = e => { $("#f-hh").disabled = $("#f-mm").disabled = $("#f-dur").disabled = e.target.checked; };
 
   $("#f-save").onclick = async () => {
     const err = $("#f-err");
@@ -1048,7 +1060,7 @@ function showAdd(date = new Date(), edit = null) {
     if (!targets) { err.textContent = "Für diese Auswahl darfst du keinen Termin eintragen."; return; }
     if (school === "exam") title = "Klassenarbeit " + title;
     if (school === "homework" && !/\bHÜ\b/.test(title)) title += " HÜ";
-    const date = $("#f-date").value, allDay = $("#f-allday").checked, time = $("#f-time").value, dur = +$("#f-dur").value, rep = edit ? "" : $("#f-rep").value;
+    const date = $("#f-date").value, allDay = $("#f-allday").checked, time = `${$("#f-hh").value}:${$("#f-mm").value}`, dur = +$("#f-dur").value, rep = edit ? "" : $("#f-rep").value;
     const body = { summary: title };
     // Beschreibung: bisherigen Text behalten, nur die Fahrdienst-Zeile ersetzen
     const baseDesc = (edit?.description || "").replace(/(?:🚗|Fahrdienst\s*:)\s*[\p{L}]+/u, "").trim();
