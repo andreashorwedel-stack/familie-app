@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.2.2";
+const VERSION = "3.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -620,18 +620,20 @@ function showDay(key) {
 
 function viewSchool() {
   const today = startOfDay(new Date());
+  // Ab 14 Uhr ist der Schultag vorbei: Heutiges fällt aus den Listen
+  const cutoff = new Date().getHours() >= 14 ? addDays(today, 1) : today;
   const kid = isParent() ? state.schoolKid : me;
   const f = kid == null ? null : [kid];
   const forMe = p => kid == null || p === kid;
   // Aus dem Kalender …
-  const cal = state.events.filter(e => e.kind !== "normal" && startOfDay(e.start) >= today && (kid == null || e.persons.includes(kid)))
+  const cal = state.events.filter(e => e.kind !== "normal" && startOfDay(e.start) >= cutoff && (kid == null || e.persons.includes(kid)))
     .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
   // … und aus WebUntis (doppelte weglassen)
   const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
     .map(x => ({ date: new Date(x.date + "T00:00:00"), persons: [x.person],
       title: x.type === "exam" ? x.subject + (x.text && x.text !== "Klassenarbeit" ? " – " + x.text : "") : `${x.subject} HÜ`,
       note: x.type === "homework" ? x.text : "", kind: x.type === "exam" ? "exam" : "homework", src: "WebUntis" }))
-    .filter(x => x.date >= today)
+    .filter(x => x.date >= cutoff)
     .filter(x => !cal.some(c => +c.date === +x.date && c.persons.includes(x.persons[0]) && c.title.toLowerCase().startsWith(x.title.split(" ")[0].toLowerCase().slice(0, 4))));
   const until = addDays(today, 21);
   const merged = [];
@@ -652,11 +654,15 @@ function viewSchool() {
   }).join("") : `<p class="muted">Nichts in Sicht 🎉</p>`;
   html += `</div>`;
 
-  // Hausaufgaben (aus WebUntis), fällig ab heute
+  // Hausaufgaben (aus WebUntis), fällig ab heute (ab 14 Uhr ab morgen)
   // Erledigt = in WebUntis erledigt oder in der App abgehakt; erledigte ans Ende
   const ticked = new Map(shared.hwDone.map(x => [x.id, x]));
-  const hws = shared.school.filter(x => x.type === "hw" && forMe(x.person) && x.date >= dayKey(today))
-    .map(x => ({ ...x, done: ticked.has(x.id) ? !!ticked.get(x.id).done : !!x.done }))
+  const allHw = shared.school.filter(x => x.type === "hw" && forMe(x.person))
+    .map(x => ({ ...x, done: ticked.has(x.id) ? !!ticked.get(x.id).done : !!x.done }));
+  // Vergangene der letzten 2 Wochen (eigener, aufklappbarer Bereich)
+  const oldHws = allHw.filter(x => x.date < dayKey(cutoff) && x.date >= dayKey(addDays(today, -14)))
+    .sort((x, y) => y.date.localeCompare(x.date));
+  const hws = allHw.filter(x => x.date >= dayKey(cutoff))
     .map(x => ({ ...x, isNew: !x.done && x.given === dayKey(today) }))
     .sort((x, y) => (x.done - y.done) || (y.isNew - x.isNew) || x.date.localeCompare(y.date));
   if (hws.length) {
@@ -664,6 +670,16 @@ function viewSchool() {
     const offen = hws.filter(h => !h.done).length;
     html += `<div class="card"><button class="fold" data-fold="hw" aria-expanded="${openHw}"><h3 class="ch">Hausaufgaben ${hws.some(h => h.isNew) ? `<span class="newbadge">${hws.filter(h => h.isNew).length} neu heute</span>` : ""}<small>${offen} offen${hws.length > offen ? ` · ${hws.length - offen} erledigt` : ""}</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
     if (openHw) html += `${hws.map(h => {
+      const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
+      const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
+      const can = isParent() || h.person === me;
+      return `<div class="hw ${h.done ? "done" : ""} ${h.isNew ? "new" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}${h.isNew ? ` <span class="newbadge">NEU heute</span>` : ""}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+    }).join("")}</div>`;
+  }
+  if (oldHws.length) {
+    const openHw = state.open.hwOld;
+    html += `<div class="card"><button class="fold" data-fold="hwOld" aria-expanded="${openHw}"><h3 class="ch">Vergangene Hausaufgaben <small>letzte 2 Wochen · ${oldHws.filter(h => h.done).length} von ${oldHws.length} erledigt</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
+    if (openHw) html += `${oldHws.map(h => {
       const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
       const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
       const can = isParent() || h.person === me;
