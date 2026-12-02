@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.2";
+const VERSION = "3.2.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -407,7 +407,8 @@ function showSettings(which = lage()) {
     ${isParent() ? (() => { const m = shared.family.find(x => x.id === "monitor"); return m?.installUrl ? `<label>Monitor</label>
       <p class="small">📺 Monitor-App ${esc(m.versionName || "")}: Diesen Link <b>am Monitor</b> im Browser öffnen, herunterladen und installieren. Danach kommen Updates von selbst.</p>
       <div class="pushrow"><input type="text" id="monlink" readonly value="${esc(m.installUrl)}" style="flex:1;min-width:0;font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text">
-      <button class="mini" id="moncopy">Kopieren</button></div>` : ""; })() : ""}
+      <button class="mini" id="moncopy">Kopieren</button></div>` : `<label>Monitor</label>
+      <p class="small muted">📺 Installations-Link noch nicht geladen (gemeinsamer Speicher: ${shared.error ? "Fehler – " + esc(shared.error) : shared.ready ? "verbunden, aber kein Link gefunden" : "verbindet …"}). Einstellungen gleich nochmal öffnen.</p>`; })() : ""}
     <label>Im Kalender anzeigen</label>
     <div class="toglist">
       <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
