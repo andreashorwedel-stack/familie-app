@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.0.1";
+const VERSION = "3.0.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -997,16 +997,58 @@ function showEvent(key) {
   };
 }
 
-/** Eigene Zeitauswahl (Stunde : Minute) – die eingebaute von Android passt bei großer Schrift nicht aufs Display */
+/** Zeitauswahl: Knopf mit der Uhrzeit, öffnet ein Ziffernblatt im Android-Stil (passt immer aufs Display) */
 function timePicker(value, disabled) {
-  const [h, m] = value.split(":").map(Number);
-  const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b);
+  const [h, m] = value.split(":");
+  return `<button type="button" class="timebtn" id="f-timebtn" ${disabled ? "disabled" : ""}>🕒 <span id="f-timetxt">${h}:${m}</span></button>
+    <input type="hidden" id="f-hh" value="${h}"><input type="hidden" id="f-mm" value="${m}">`;
+}
+
+function openClock() {
   const p2 = n => String(n).padStart(2, "0");
-  return `<div class="tpick">
-    <select id="f-hh" aria-label="Stunde" ${disabled ? "disabled" : ""}>${Array.from({ length: 24 }, (_, i) => `<option value="${p2(i)}" ${i === h ? "selected" : ""}>${p2(i)}</option>`).join("")}</select>
-    <b>:</b>
-    <select id="f-mm" aria-label="Minute" ${disabled ? "disabled" : ""}>${mins.map(i => `<option value="${p2(i)}" ${i === m ? "selected" : ""}>${p2(i)}</option>`).join("")}</select>
-  </div>`;
+  let h = +$("#f-hh").value, m = +$("#f-mm").value, mode = "h";
+  const el = document.createElement("div");
+  el.className = "clock";
+  document.body.appendChild(el);
+  const pos = (i, ring) => { // Position auf dem Ziffernblatt in Prozent
+    const a = (i / 12) * 2 * Math.PI, r = ring === "inner" ? 0.27 : 0.40;
+    return `left:${50 + Math.sin(a) * r * 100}%;top:${50 - Math.cos(a) * r * 100}%`;
+  };
+  const draw = () => {
+    let btns = "", angle, len;
+    if (mode === "h") {
+      for (let i = 0; i < 12; i++) {
+        const outer = i === 0 ? 12 : i, inner = i === 0 ? 0 : i + 12;
+        btns += `<button data-v="${outer}" class="${h === outer ? "on" : ""}" style="${pos(i)}">${outer}</button>`;
+        btns += `<button data-v="${inner}" class="inner ${h === inner ? "on" : ""}" style="${pos(i, "inner")}">${p2(inner)}</button>`;
+      }
+      const isInner = h === 0 || h > 12;
+      angle = (h % 12) * 30; len = isInner ? 27 : 40;
+    } else {
+      for (let i = 0; i < 12; i++) btns += `<button data-v="${i * 5}" class="${m === i * 5 ? "on" : ""}" style="${pos(i)}">${p2(i * 5)}</button>`;
+      angle = m * 6; len = 40;
+    }
+    el.innerHTML = `<div class="clock-box" role="dialog" aria-label="Uhrzeit wählen">
+      <div class="clock-head"><button data-mode="h" class="${mode === "h" ? "on" : ""}">${p2(h)}</button><span>:</span><button data-mode="m" class="${mode === "m" ? "on" : ""}">${p2(m)}</button></div>
+      <div class="dial"><div class="hand" style="height:${len}%;transform:rotate(${angle + 180}deg)"></div><div class="dot"></div>${btns}</div>
+      <div class="clock-acts"><button data-act="cancel">Abbrechen</button><button data-act="ok">Festlegen</button></div></div>`;
+  };
+  const close = () => el.remove();
+  el.onclick = e => {
+    if (e.target === el) return close();
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mode) { mode = b.dataset.mode; draw(); return; }
+    if (b.dataset.act === "cancel") return close();
+    if (b.dataset.act === "ok") {
+      $("#f-hh").value = p2(h); $("#f-mm").value = p2(m); $("#f-timetxt").textContent = `${p2(h)}:${p2(m)}`;
+      return close();
+    }
+    if (b.dataset.v != null) {
+      if (mode === "h") { h = +b.dataset.v; mode = "m"; } else m = +b.dataset.v;
+      draw();
+    }
+  };
+  draw();
 }
 
 function showAdd(date = new Date(), edit = null) {
@@ -1049,7 +1091,8 @@ function showAdd(date = new Date(), edit = null) {
   $("#f-persons").onclick = e => { const b = e.target.closest("[data-p]"); if (!b || b.disabled) return; const i = +b.dataset.p; sel.has(i) ? sel.delete(i) : sel.add(i); b.setAttribute("aria-pressed", sel.has(i)); };
   $("#f-driver").onclick = e => { const b = e.target.closest("[data-d]"); if (!b) return; driver = b.dataset.d || null; document.querySelectorAll("#f-driver .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
   $("#f-school").onclick = e => { const b = e.target.closest("[data-s]"); if (!b) return; school = b.dataset.s; document.querySelectorAll("#f-school .chip").forEach(c => c.setAttribute("aria-pressed", c === b)); };
-  $("#f-allday").onchange = e => { $("#f-hh").disabled = $("#f-mm").disabled = $("#f-dur").disabled = e.target.checked; };
+  $("#f-allday").onchange = e => { $("#f-timebtn").disabled = $("#f-dur").disabled = e.target.checked; };
+  $("#f-timebtn").onclick = openClock;
 
   $("#f-save").onclick = async () => {
     const err = $("#f-err");

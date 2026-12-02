@@ -311,13 +311,13 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .pushrow{display:flex;align-items:center;gap:10px;justify-content:space-between}.pushrow span{font-size:15px}
 /* Schule: Zusatztext, Hausaufgaben, Stundenplan-Markierungen */
 .snote{display:block;font-size:13px;color:var(--ink);opacity:.8;margin-top:2px;white-space:pre-line}
-.hw{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line2)}
-.hw:first-of-type{border-top:0}
-.hw .dots{margin-top:6px}
-.hw .w{display:flex;flex-direction:column;min-width:0}
-.hw small{color:var(--muted);font-size:13px}
-.hw .hwt{font-size:14px;white-space:pre-line;margin-top:2px}
-.hw.done{opacity:.5}
+div.hw{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line2)}
+div.hw:first-of-type{border-top:0}
+div.hw .dots{margin-top:6px}
+div.hw .w{display:flex;flex-direction:column;min-width:0}
+div.hw small{color:var(--muted);font-size:13px}
+div.hw .hwt{font-size:14px;white-space:pre-line;margin-top:2px}
+div.hw.done{opacity:.5}
 .tt td{white-space:normal;line-height:1.15;font-size:12px;padding:5px 2px;vertical-align:middle}
 .tt td em{display:block;font-style:normal;font-size:10px;font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tt td s{opacity:.7}
@@ -351,11 +351,11 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .hwtick{width:30px;height:30px;flex:none;border-radius:8px;border:2px solid var(--muted);background:var(--panel);color:var(--band-ink);font-size:18px;font-weight:700;line-height:1;margin-top:2px}
 .hwtick.on{background:var(--band);border-color:var(--band)}
 .hwtick:disabled{opacity:.4}
-.hw.done{opacity:.55}
-.hw.done .hwt,.hw.done b{text-decoration:line-through}
+div.hw.done{opacity:.55}
+div.hw.done .hwt,.hw.done b{text-decoration:line-through}
 /* Heute aufgegebene Hausaufgaben */
 .newbadge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.03em;color:var(--band-ink);background:var(--band);border-radius:20px;padding:2px 8px;vertical-align:2px;text-decoration:none}
-.hw.new{background:color-mix(in srgb,var(--band) 12%,var(--panel));border-radius:10px;padding-inline:10px;box-shadow:inset 4px 0 0 var(--band);border-top-color:transparent;margin-bottom:4px}
+div.hw.new{background:color-mix(in srgb,var(--band) 12%,var(--panel));border-radius:10px;padding-inline:10px;box-shadow:inset 4px 0 0 var(--band);border-top-color:transparent;margin-bottom:4px}
 /* Feiertage und Ferien */
 :root{--ferien:#E7F4EA}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ferien:#1B2A21}}
@@ -366,8 +366,23 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .fer{font-size:12px;font-weight:700;color:#2E7D32;background:var(--ferien);border-radius:20px;padding:2px 8px;margin-left:6px}
 .pgrid .pev.holiday{background:none;color:var(--school);font-weight:700}
 /* Eigene Zeitauswahl */
-.tpick{display:flex;align-items:center;gap:4px}
-.tpick select{flex:1;min-width:0;text-align:center;padding-inline:6px}
-.tpick b{font-size:18px}
 /* Auswahlknöpfe nie zusammenquetschen */
 .sheet .chips .chip{flex:0 0 auto}
+
+/* Zeitauswahl im Android-Stil */
+.timebtn{width:100%;font:inherit;font-size:17px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);text-align:left}
+.timebtn:disabled{opacity:.45}
+.clock{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.clock-box{background:var(--panel);border-radius:24px;width:min(340px,100%);max-height:100%;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.clock-head{display:flex;justify-content:center;align-items:center;gap:4px;padding:18px 12px;background:color-mix(in srgb,var(--band) 85%,#000);color:var(--band-ink)}
+.clock-head button{background:none;border:0;color:inherit;font-size:clamp(40px,14vw,60px);font-weight:300;line-height:1;padding:0 4px;opacity:.6;font-variant-numeric:tabular-nums}
+.clock-head button.on{opacity:1}
+.clock-head span{font-size:clamp(40px,14vw,60px);font-weight:300;line-height:1}
+.dial{--s:min(260px,calc(100vw - 80px));width:var(--s);height:var(--s);margin:18px auto 8px;border-radius:50%;background:var(--line2);position:relative;touch-action:none}
+.dial .hand{position:absolute;left:50%;top:50%;width:2px;background:var(--band);transform-origin:50% 0;pointer-events:none}
+.dial .dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--band)}
+.dial button{position:absolute;width:calc(var(--s) * .15);height:calc(var(--s) * .15);margin:calc(var(--s) * -.075);border-radius:50%;border:0;background:none;color:var(--ink);font-size:calc(var(--s) * .065);font-variant-numeric:tabular-nums}
+.dial button.inner{font-size:calc(var(--s) * .05);color:var(--muted)}
+.dial button.on{background:var(--band);color:var(--band-ink)}
+.clock-acts{display:flex;justify-content:flex-end;gap:6px;padding:4px 12px 14px}
+.clock-acts button{background:none;border:0;color:var(--band);font-weight:700;font-size:16px;padding:10px 14px}
