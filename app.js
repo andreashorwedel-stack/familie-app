@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.2.1";
+const VERSION = "3.2.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -90,7 +90,7 @@ function watchShared() {
     unwatch.push(D.watch(c, (list, err) => {
       shared[c] = list;
       if (c === "family") { applySharedNames(); render(); return; } shared.error = err ? err.message : (c === "notes" ? null : shared.error);
-      if (c === "notes" && isParent()) { backfillVisibility(list); publishNames(); }
+      if (c === "notes" && isParent()) { backfillVisibility(list); publishNames(); publishCals(); }
       if (state.tab !== "kalender" || c === "school") render();
     }, (c === "notes" || c === "school" || c === "hwDone") && !isParent() ? me : null));
   }
@@ -111,6 +111,15 @@ function publishNames() {
   const all = { ...(doc?.names || {}), ...names };
   if (doc && JSON.stringify(doc.names) === JSON.stringify(all)) return;
   D.set("family", "names", { names: all }).catch(() => {});
+}
+
+/** Eltern legen die IDs der Zusatzkalender (Essen, Müll, Geburtstage) ab – der Monitor holt darüber die Einträge. */
+function publishCals() {
+  if (!isParent() || !shared.ready || !state.cals?.extra) return;
+  const x = state.cals.extra, want = { meal: x.meal || null, trash: x.trash || null, birthday: x.birthday || null };
+  const doc = shared.family.find(d => d.id === "calendars");
+  if (doc && ["meal", "trash", "birthday"].every(k => (doc[k] || null) === want[k])) return;
+  D.set("family", "calendars", want).catch(() => {});
 }
 
 /** Ältere Zettel bekommen das Sichtbarkeits-Feld (macht ein Eltern-Handy einmalig). */
@@ -205,6 +214,7 @@ async function loadDataNow() {
       state.cals = await G.resolveCalendars();
       Object.assign(names, state.cals.names);
       store.set("names", names);
+      publishCals();
     }
     if (!state.cals.family.length) { state.mode = "error"; state.error = "Mit diesem Google-Konto sind keine Familienkalender sichtbar."; render(); return; }
     const hadOutbox = outbox.length > 0;
