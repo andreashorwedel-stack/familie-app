@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.1";
+const VERSION = "3.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1197,11 +1197,32 @@ function showAccount() {
       ${state.mode === "live" ? `<button id="signout">Abmelden</button>` : ""}
       <button class="primary" data-close>Schließen</button>
     </div>
-    <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
+    <div class="pushrow"><span>Familienkalender · Handy-App ${VERSION}</span><button class="mini" id="appupd">Nach Update suchen</button></div>
+    <p class="small" id="appupdmsg"></p>
     <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")} · gut ${goodWidth()}</p>
     ${(() => { try { const x = localStorage.getItem("familie.lastWide"); return x ? `<p class="muted small diag">Zuletzt korrigiert: ${esc(x)}</p>` : ""; } catch { return ""; } })()}`);
+  $("#appupd").onclick = checkAppUpdate;
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };
+}
+
+/** Neueste Version vom Server holen; wenn neuer: Zwischenspeicher leeren und neu laden. */
+async function checkAppUpdate() {
+  const msg = $("#appupdmsg");
+  msg.textContent = "Suche …";
+  try {
+    const src = await fetch("app.js?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : Promise.reject());
+    const v = (src.match(/const VERSION = "([^"]+)"/) || [])[1];
+    if (!v) throw new Error();
+    if (v === VERSION) { msg.textContent = "✅ Alles aktuell – das ist die neueste Version."; return; }
+    msg.textContent = `Neue Version ${v} wird geladen …`;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update().catch(() => {});
+    if (self.caches) for (const k of await caches.keys()) await caches.delete(k);
+    location.reload();
+  } catch {
+    msg.textContent = "Keine Verbindung – später nochmal versuchen.";
+  }
 }
 
 // ---------- Ereignisse ----------
