@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.0.2";
+const VERSION = "3.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -404,6 +404,10 @@ function showSettings(which = lage()) {
       ${isParent() ? `<p class="muted small">Schul-Nachrichten für:</p><div class="chips" id="prefkids">${[3, 4, 5, 6].map(k =>
         `<button class="chip" data-prefkid="${k}" aria-pressed="${!pr.kids || pr.kids.includes(k)}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>` : ""}`;
     })()}
+    ${isParent() ? (() => { const m = shared.family.find(x => x.id === "monitor"); return m?.installUrl ? `<label>Monitor</label>
+      <p class="small">📺 Monitor-App ${esc(m.versionName || "")}: Diesen Link <b>am Monitor</b> im Browser öffnen, herunterladen und installieren. Danach kommen Updates von selbst.</p>
+      <div class="pushrow"><input type="text" id="monlink" readonly value="${esc(m.installUrl)}" style="flex:1;min-width:0;font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text">
+      <button class="mini" id="moncopy">Kopieren</button></div>` : ""; })() : ""}
     <label>Im Kalender anzeigen</label>
     <div class="toglist">
       <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
@@ -422,6 +426,8 @@ function showSettings(which = lage()) {
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
     <div class="actions"><button class="primary" data-close>Fertig</button></div>`);
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
+  const mc = $("#moncopy");
+  if (mc) mc.onclick = () => { const i = $("#monlink"); navigator.clipboard?.writeText(i.value).then(() => toast("Link kopiert ✓"), () => { i.select(); }); };
   $("#opt-hol").onchange = e => { state.showHol = e.target.checked; store.set("showHol", state.showHol); render(); };
   $("#opt-fer").onchange = e => { state.showFerien = e.target.checked; store.set("showFerien", state.showFerien); render(); };
   const savePrefs = upd => {
