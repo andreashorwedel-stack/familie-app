@@ -13,7 +13,14 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>
   // Farbschema sofort setzen (kein Aufblitzen beim Start)
-  try { var t = JSON.parse(localStorage.getItem("familie.theme")); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  try {
+    var r = document.documentElement, d = JSON.parse(localStorage.getItem("familie.design") || '"aktuell"');
+    var t = JSON.parse(localStorage.getItem("familie.theme"));
+    if (d && d !== "aktuell") { r.dataset.design = d; t = "light"; }
+    if (t === "light" || t === "dark") r.dataset.theme = t;
+    var a = (JSON.parse(localStorage.getItem("familie.accents")) || {})[d || "aktuell"];
+    if (a) r.style.setProperty("--band", a);
+  } catch (e) {}
 </script>
 <link rel="stylesheet" href="style.css">
 </head>

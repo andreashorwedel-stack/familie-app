@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.3";
+const VERSION = "3.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -378,12 +378,39 @@ function chooseWho() {
   draw();
 }
 
-/** Farbschema: auto | light | dark */
+/** Designs wie am Monitor; [pv] = Vorschaufarben (Hintergrund, Kopf, Termine) */
+const DESIGNS = [
+  { id: "aktuell", name: "Aktuell", pv: ["#FCFBF9", "#E98A2E", "#1D222B"] },
+  { id: "glas", name: "Glas & Nacht", pv: ["#0C0B1A", "#8B6CFF", "#EEEDFB"] },
+  { id: "papier", name: "Papier", pv: ["#F5EFE3", "#B5552B", "#2B2620"] },
+  { id: "bento", name: "Bento bunt", pv: ["#EFEDFB", "#FF6B6B", "#1B1535"] },
+  { id: "tafel", name: "Abflugtafel", pv: ["#0A0A0A", "#F6D046", "#F6D046"] },
+];
+/** Grundfarben zum Auswählen (null = Farbe des Designs) */
+const ACCENTS = [
+  ["#E98A2E", "Orange"], ["#E5383B", "Rot"], ["#E84A8A", "Pink"], ["#F2B705", "Gelb"], ["#2E9E4F", "Grün"],
+  ["#0E9AA7", "Türkis"], ["#2F6FE0", "Blau"], ["#7B5CE6", "Lila"], ["#8A5A3B", "Braun"], ["#5B6573", "Grau"],
+];
+const LIGHT_ACCENTS = ["#F2B705"];
+/** Farbschema (auto | light | dark), Design und Grundfarbe anwenden */
 function applyTheme() {
-  const t = store.get("theme", "auto");
-  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#C9721F" : "#E98A2E");
+  const root = document.documentElement;
+  const design = store.get("design", "aktuell");
+  if (design === "aktuell") delete root.dataset.design; else root.dataset.design = design;
+  // Hell/Dunkel gilt nur für „Aktuell“ – die anderen Designs haben ihre eigenen Farben
+  const t = design === "aktuell" ? store.get("theme", "auto") : "light";
+  if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
+  const acc = store.get("accents", {})[design] || null;
+  for (const k of ["--band", "--band-ink", "--soft", "--today-line"]) root.style.removeProperty(k);
+  if (acc) {
+    root.style.setProperty("--band", acc);
+    if (design !== "tafel") root.style.setProperty("--band-ink", LIGHT_ACCENTS.includes(acc) ? "#1D222B" : "#FFFFFF");
+    if (design === "aktuell" || design === "bento") root.style.setProperty("--soft", `color-mix(in srgb, ${acc} 14%, var(--panel))`);
+    if (design === "aktuell") root.style.setProperty("--today-line", acc);
+  }
+  const dark = design === "aktuell" && (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches));
+  const head = { glas: "#1A1440", papier: "#F5EFE3", tafel: "#0A0A0A" }[design] || acc || (design === "bento" ? "#FF6B6B" : dark ? "#C9721F" : "#E98A2E");
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", head);
 }
 applyTheme();
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
@@ -424,9 +451,16 @@ function showSettings(which = lage()) {
       <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
       <label class="tog"><input type="checkbox" id="opt-fer" ${state.showFerien ? "checked" : ""}><span>🌴 Schulferien</span></label>
     </div>
-    <label>Farbschema</label>
+    <label>Design</label>
+    <div class="designs">${DESIGNS.map(d => `<button data-design-pick="${d.id}" aria-pressed="${store.get("design", "aktuell") === d.id}">
+      <span class="pv" style="background:${d.pv[0]}"><i style="top:8px;background:${d.pv[1]}"></i><i style="top:22px;right:40%;background:${d.pv[2]};opacity:.5"></i></span><b>${d.name}</b></button>`).join("")}</div>
+    <label>Grundfarbe</label>
+    <div class="colors">${(() => { const cur = store.get("accents", {})[store.get("design", "aktuell")] || null; return `<button class="std" data-accent="" aria-pressed="${!cur}" title="Wie im Design" aria-label="Farbe des Designs"></button>` +
+      ACCENTS.map(([c, n]) => `<button data-accent="${c}" style="background:${c}" aria-pressed="${cur === c}" title="${n}" aria-label="${n}">${cur === c ? "✓" : ""}</button>`).join(""); })()}</div>
+    <p class="small muted">Die Farbe gilt für das gewählte Design. Der bunte Kreis nimmt wieder die Farbe des Designs.</p>
+    ${store.get("design", "aktuell") !== "aktuell" ? "" : `<label>Farbschema</label>
     <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
-      `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
+      `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>`}
     <label>Darstellung für</label>
     <div class="seg lagewahl">${[["hoch", "📱 Hochkant"], ["quer", "📱 Quer"]].map(([k, l]) =>
       `<button data-lage="${k}" aria-pressed="${k === which}">${l}${k === lage() ? " · jetzt" : ""}</button>`).join("")}</div>
@@ -464,6 +498,14 @@ function showSettings(which = lage()) {
       else { toast("Benachrichtigungen an ✓"); showSettings(which); }
     } catch (e) { $("#pusherr").textContent = "Ging nicht: " + e.message; b.disabled = false; b.textContent = "Einschalten"; }
   };
+  document.querySelectorAll("[data-design-pick]").forEach(b => b.onclick = () => {
+    store.set("design", b.dataset.designPick); applyTheme(); render(); showSettings(which);
+  });
+  document.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => {
+    const acc = { ...store.get("accents", {}) }, d = store.get("design", "aktuell");
+    if (b.dataset.accent) acc[d] = b.dataset.accent; else delete acc[d];
+    store.set("accents", acc); applyTheme(); render(); showSettings(which);
+  });
   document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
     store.set("theme", b.dataset.themePick);
     applyTheme();
