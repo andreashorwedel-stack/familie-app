@@ -224,6 +224,12 @@ main{padding-top:2px}
 .note .nby{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .note .nby i{width:9px;height:9px;border-radius:50%;background:var(--c)}
 .note .nby .mini{margin-left:auto;background:none}
+.note .bell{align-self:flex-start;margin:2px 0 4px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:5px 12px;cursor:pointer}
+.nremind{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:2px 0 4px}
+.remindall{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:14px;border:1px dashed var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.remindall small{font-weight:500;color:var(--muted);font-size:13px}
+.remindwho{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}
+.remindwho small{color:var(--muted);font-size:13px}
 button.school{width:100%;background:none;border:0;border-top:1px solid var(--line2);text-align:left;font-size:16px;color:inherit}
 button.school:first-of-type{border-top:0}
 .tt{width:100%;border-collapse:separate;border-spacing:3px;margin-top:10px;table-layout:fixed;font-size:13px}

@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.5";
+const VERSION = "3.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -72,6 +72,18 @@ const canTick = n => isParent() || mine(n) || (n.forPersons || []).includes(me);
 /** Zettel „jeder einzeln“: einen Haken pro Person; erledigt, wenn alle abgehakt haben */
 const perPerson = n => (n.forPersons || []).length > 1 && n.each !== false;
 const canTickFor = (n, p) => isParent() || mine(n) || p === me;
+/** Wer bei einem Zettel noch nicht abgehakt hat (ohne mich) – an die kann erinnert werden. */
+const openFor = n => {
+  if (!n || n.kind === "driver" || n.done) return [];
+  const fp = n.forPersons || [];
+  return (perPerson(n) ? fp.filter(p => !(n.doneFor || []).includes(p)) : fp).filter(p => p !== me);
+};
+/** „heute 17:40“, „gestern 8:05“, „Mo 3.12. 17:40“ */
+const whenText = ms => {
+  const d = new Date(ms), t = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const days = Math.round((startOfDay(new Date()) - startOfDay(d)) / 864e5);
+  return days === 0 ? `heute ${t}` : days === 1 ? `gestern ${t}` : `${WD[d.getDay()].slice(0, 2)} ${d.getDate()}.${d.getMonth() + 1}. ${t}`;
+};
 
 let unwatch = [];
 async function startShared() {
@@ -849,6 +861,11 @@ function viewNotes() {
   const driverReq = shared.notes.filter(n => n.kind === "driver" && !n.done).sort((a, b) => a.createdAt - b.createdAt);
   const notes = shared.notes.filter(n => n.kind !== "driver").sort((a, b) => (a.done - b.done) || (b.createdAt - a.createdAt));
   let html = `<div class="pinbar"><button class="primary" id="addnote">+ Zettel</button><button class="primary alt" id="adddriver">🚗 Fahrer gesucht</button></div>`;
+  const openNotes = isParent() ? notes.filter(n => openFor(n).length) : [];
+  if (openNotes.length) {
+    const kids = [...new Set(openNotes.flatMap(openFor))];
+    html += `<button class="remindall" id="remindall">🔔 Offene Zettel erinnern <small>${openNotes.length} Zettel · ${kids.map(p => esc(nameOf(p))).join(", ")}</small></button>`;
+  }
   if (driverReq.length) {
     html += `<div class="card"><h3 class="ch">Fahrer gesucht</h3>${driverReq.map(n => `
       <div class="drv ${n.driver ? "ok" : ""}"><span class="w"><b>${esc(n.text)}</b><small>${esc(nameOf(n.by))} fragt${n.driver ? ` · 🚗 <strong>${esc(n.driver)}</strong> fährt` : ""}</small></span>
@@ -866,11 +883,30 @@ function viewNotes() {
       }).join("")}</span>` : `
       <button class="nt" ${canTick(n) ? `data-togglenote="${n.id}"` : "disabled"}>${esc(n.text)}</button>
       ${n.done && n.doneBy != null ? `<span class="ndone">✓ erledigt von ${esc(nameOf(n.doneBy))}</span>` : ""}`}
+      ${n.remindAt && !n.done ? `<span class="nremind">🔔 ${esc(nameOf(n.remindBy))} hat erinnert · ${whenText(n.remindAt)}${(n.remindTo || []).length ? ` · an ${n.remindTo.map(p => esc(nameOf(p))).join(", ")}` : ""}</span>` : ""}
+      ${isParent() && openFor(n).length ? `<button class="bell" data-remind="${n.id}">🔔 Erinnern</button>` : ""}
       <span class="nby"><i style="background:${PERSONS[n.by]?.color || "#888"}"></i>von ${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Zettel abnehmen">✕</button>` : ""}</span>
     </div>`).join("")}</div>` : `<div class="card"><p class="muted">Die Pinnwand ist leer.</p></div>`;
   if (isParent() && notes.some(n => n.done)) html += `<button class="more" id="cleardone">Erledigte abnehmen</button>`;
   if (shared.error) html += `<p class="err center">Pinnwand nicht erreichbar: ${esc(shared.error)}</p>`;
   return html;
+}
+
+/** Sammel-Erinnerung: jedes Kind bekommt eine Nachricht mit seinen offenen Zetteln. */
+function remindAllSheet() {
+  const per = {};
+  shared.notes.filter(n => n.kind !== "driver").forEach(n => openFor(n).forEach(p => (per[p] = per[p] || []).push(n.text)));
+  const ps = Object.keys(per).map(Number).sort((a, b) => a - b);
+  openSheet(`<h2>🔔 Offene Zettel erinnern</h2>
+    <p class="muted">Jeder bekommt <b>eine</b> Nachricht mit seinen offenen Zetteln:</p>
+    ${ps.map(p => `<div class="remindwho"><b style="color:${PERSONS[p].color}">${esc(nameOf(p))}</b><small>${per[p].map(esc).join(" · ")}</small></div>`).join("")}
+    <p class="err" id="r-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="r-send">Erinnern</button></div>`);
+  $("#r-send").onclick = async () => {
+    $("#r-send").disabled = true;
+    try { await D.add("reminders", { by: me }); closeSheet(); toast("🔔 Erinnerung verschickt"); }
+    catch (e) { $("#r-err").textContent = "Ging nicht: " + e.message; $("#r-send").disabled = false; }
+  };
 }
 
 function addNoteSheet(kind) {
@@ -1356,6 +1392,15 @@ document.addEventListener("click", e => {
   }
   const tn = t.closest("[data-togglenote]");
   if (tn) { const n = shared.notes.find(x => x.id === tn.dataset.togglenote); if (n) D.update("notes", n.id, { done: !n.done, doneBy: n.done ? null : me }).catch(e => toast(e.message)); return; }
+  const rm = t.closest("[data-remind]");
+  if (rm) {
+    const n = shared.notes.find(x => x.id === rm.dataset.remind);
+    const to = openFor(n);
+    if (n && to.length) D.update("notes", n.id, { remindAt: Date.now(), remindBy: me, remindTo: to, remindMode: "single" })
+      .then(() => toast(`🔔 Erinnert: ${to.map(nameOf).join(", ")}`)).catch(e => toast(e.message));
+    return;
+  }
+  if (t.closest("#remindall")) { remindAllSheet(); return; }
   const dr = t.closest("[data-drive]");
   if (dr) { D.update("notes", dr.dataset.drive, { driver: nameOf(me) }).then(() => toast("Danke – eingetragen ✓")).catch(e => toast(e.message)); return; }
   if (t.closest("#cleardone")) { shared.notes.filter(n => n.done && n.kind !== "driver").forEach(n => D.remove("notes", n.id)); return; }
