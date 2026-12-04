@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.6";
+const VERSION = "3.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -54,7 +54,7 @@ const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.g
 function neededRange() {
   const today = startOfDay(new Date());
   let from = today, to = addDays(today, Math.max(state.days, 62));
-  if (state.calView === "woche") { const m = mondayOf(state.anchor); from = m < from ? m : from; const e = addDays(m, 7); to = e > to ? e : to; }
+  if (state.calView === "woche") { const m = state.anchor; from = m < from ? m : from; const e = addDays(m, 7); to = e > to ? e : to; }
   if (state.calView === "monat") { const m = mondayOf(monthStart(state.anchor)); from = m < from ? m : from; const e = addDays(m, 42); to = e > to ? e : to; }
   return { from, to };
 }
@@ -344,7 +344,10 @@ function viewList() {
 function toolbar() {
   const showNav = state.tab === "kalender" && state.calView !== "liste";
   let title = "";
-  if (state.calView === "woche") title = `KW ${kw(mondayOf(state.anchor))}`;
+  if (state.calView === "woche") {
+    const a = state.anchor, e = addDays(a, 6);
+    title = +a === +startOfDay(new Date()) ? "Nächste 7 Tage" : `${a.getDate()}.${a.getMonth() + 1}. – ${e.getDate()}.${e.getMonth() + 1}.`;
+  }
   if (state.calView === "monat") title = state.anchor.toLocaleDateString("de-DE", { month: "short" }).replace(".", "") + " " + String(state.anchor.getFullYear()).slice(2);
   const f = state.filter;
   const label = f == null ? "Alle"
@@ -642,8 +645,9 @@ function grid(days, lanes, week) {
   return html + `</div>`;
 }
 
+/** Woche = 7 Tage ab dem gewählten Tag – zu Beginn heute, also steht heute immer oben (wie am Monitor). */
 function viewWeek() {
-  const m = mondayOf(state.anchor);
+  const m = state.anchor;
   const end = addDays(m, 6);
   const title = `KW ${kw(m)} · ${m.getDate()}.${m.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
   // So viele Zeilen pro Tag, wie in die Höhe passen (quer weniger als hochkant)
@@ -980,7 +984,15 @@ function render() {
   // Monatsansicht: zur heutigen Zeile scrollen
   const g = v.querySelector(".pgrid"), t = g && g.querySelector(".prow.today");
   fitGrid(); requestAnimationFrame(fitGrid);
-  if (t) g.scrollTop = Math.max(0, t.offsetTop - g.querySelector(".phead").offsetHeight - 4);
+  if (t) {
+    // Heute ganz oben – notfalls unten Platz anfügen, damit auch Ende des Monats heute oben stehen kann
+    const headH = g.querySelector(".phead").offsetHeight;
+    g.scrollTop = 0;
+    const target = Math.max(0, Math.round(t.getBoundingClientRect().top - g.getBoundingClientRect().top - headH));
+    const missing = target + g.clientHeight - g.scrollHeight;
+    if (missing > 0) { const sp = document.createElement("div"); sp.className = "gridspacer"; sp.style.height = missing + "px"; g.appendChild(sp); }
+    g.scrollTop = target;
+  }
 }
 
 /** Die Tabelle bekommt genau den Platz zwischen Werkzeugzeile und unterer Leiste. */
