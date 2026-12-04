@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.7";
+const VERSION = "3.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -677,6 +677,19 @@ function showDay(key) {
 
 // ---------- Schule ----------
 
+/** „heute“, „gestern“, „morgen“ oder „Fr 4.12.“ */
+function relDay(key, today) {
+  if (!key) return "";
+  const d = new Date(key + "T00:00:00"), n = Math.round((d - today) / 864e5);
+  return n === 0 ? "heute" : n === 1 ? "morgen" : n === -1 ? "gestern" : `${WD[d.getDay()].slice(0, 2)} ${d.getDate()}.${d.getMonth() + 1}.`;
+}
+
+/** Eine Hausaufgabe: Fach, wer, aufgegeben am, bis wann, Text. */
+function hwRow(h, today) {
+  const can = isParent() || h.person === me;
+  return `<div class="hw ${h.done ? "done" : ""} ${h.isNew ? "new" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}${h.isNew ? ` <span class="newbadge">NEU heute</span>` : ""}</b><small>${esc(nameOf(h.person))}${h.given ? ` · aufgegeben ${relDay(h.given, today)}` : ""} · <b class="due">bis ${relDay(h.date, today)}</b>${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+}
+
 function viewSchool() {
   const today = startOfDay(new Date());
   // Ab 14 Uhr ist der Schultag vorbei: Heutiges fällt aus den Listen
@@ -729,20 +742,14 @@ function viewSchool() {
     const offen = hws.filter(h => !h.done).length;
     html += `<div class="card"><button class="fold" data-fold="hw" aria-expanded="${openHw}"><h3 class="ch">Hausaufgaben ${hws.some(h => h.isNew) ? `<span class="newbadge">${hws.filter(h => h.isNew).length} neu heute</span>` : ""}<small>${offen} offen${hws.length > offen ? ` · ${hws.length - offen} erledigt` : ""}</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
     if (openHw) html += `${hws.map(h => {
-      const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
-      const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
-      const can = isParent() || h.person === me;
-      return `<div class="hw ${h.done ? "done" : ""} ${h.isNew ? "new" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}${h.isNew ? ` <span class="newbadge">NEU heute</span>` : ""}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+      return hwRow(h, today);
     }).join("")}</div>`;
   }
   if (oldHws.length) {
     const openHw = state.open.hwOld;
     html += `<div class="card"><button class="fold" data-fold="hwOld" aria-expanded="${openHw}"><h3 class="ch">Vergangene Hausaufgaben <small>letzte 2 Wochen · ${oldHws.filter(h => h.done).length} von ${oldHws.length} erledigt</small></h3><span>${openHw ? "▾" : "▸"}</span></button>${!openHw ? "</div>" : ""}`;
     if (openHw) html += `${oldHws.map(h => {
-      const d = new Date(h.date + "T00:00:00"), n = Math.round((d - today) / 864e5);
-      const when = n === 0 ? "heute" : n === 1 ? "morgen" : WD[d.getDay()].slice(0, 2) + " " + d.getDate() + ".";
-      const can = isParent() || h.person === me;
-      return `<div class="hw ${h.done ? "done" : ""} ${h.isNew ? "new" : ""}"><button class="hwtick ${h.done ? "on" : ""}" ${can ? `data-hwtick="${esc(h.id)}"` : "disabled"} aria-label="${h.done ? "Als offen markieren" : "Als erledigt abhaken"}">${h.done ? "✓" : ""}</button><span class="w"><b>${esc(h.subject || "Hausaufgabe")}${h.isNew ? ` <span class="newbadge">NEU heute</span>` : ""}</b><small>${esc(nameOf(h.person))} · bis ${when}${h.done ? " · erledigt" : ""}</small><span class="hwt">${esc(h.text)}</span></span></div>`;
+      return hwRow(h, today);
     }).join("")}</div>`;
   }
 
