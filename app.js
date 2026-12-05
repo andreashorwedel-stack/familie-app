@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.9";
+const VERSION = "4.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -29,6 +29,7 @@ const state = {
   days: 28,
   filter: (f => Array.isArray(f) && f.length ? f : null)(store.get("filter2", null)), // null = alle, sonst Liste von Personen
   wrap: store.get("wrap", { hoch: false, quer: false }),  // Termine im Raster mehrzeilig?
+  compact: store.get("compact", { hoch: false, quer: false }), // Woche: Namen über jedem Tag, leere Spalten schmal
   // Uhrzeiten je Lage und Ansicht: none | start | startend
   times: (t => ({
     hoch: { liste: "startend", woche: "none", monat: "none", ...(t.hoch || {}) },
@@ -487,6 +488,9 @@ function showSettings(which = lage()) {
       `<button data-lage="${k}" aria-pressed="${k === which}">${l}${k === lage() ? " · jetzt" : ""}</button>`).join("")}</div>
     <label>Termine in Woche und Monat</label>
     <div class="opts">${opt(false, "Einzeilig", "kompakt, lange Titel werden gekürzt")}${opt(true, "Mehrzeilig", "ganzer Text, Zeilen werden höher")}</div>
+    <label>Woche: Spalten ohne Termin</label>
+    <div class="opts">${[[false, "Alle gleich breit", "jede Person immer gleich viel Platz"], [true, "Schmal machen", "Namen über jedem Tag, wer nichts hat, nur mit Anfangsbuchstabe"]].map(([v, l, d]) =>
+      `<button class="opt" data-compact="${v}" aria-pressed="${!!state.compact[which] === v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>
     <label>Uhrzeiten anzeigen</label>
     ${[["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) => `<div class="trow"><span>${l}</span><div class="seg">${
       [["none", "keine"], ["start", "Beginn"], ["startend", "Beginn–Ende"]].map(([v, x]) => `<button data-times="${k}:${v}" aria-pressed="${t[k] === v}">${x}</button>`).join("")}</div></div>`).join("")}
@@ -542,6 +546,12 @@ function showSettings(which = lage()) {
     document.querySelectorAll("[data-wrap]").forEach(x => x.setAttribute("aria-pressed", x === b));
     render();
   });
+  document.querySelectorAll("[data-compact]").forEach(b => b.onclick = () => {
+    state.compact = { ...state.compact, [which]: b.dataset.compact === "true" };
+    store.set("compact", state.compact);
+    document.querySelectorAll("[data-compact]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  });
   document.querySelectorAll("[data-times]").forEach(b => b.onclick = () => {
     const [k, v] = b.dataset.times.split(":");
     state.times = { ...state.times, [which]: { ...state.times[which], [k]: v } };
@@ -564,6 +574,7 @@ const visibleCols = () => state.filter == null ? PERSONS.map((_, i) => i) : [0, 
 const isLandscape = () => innerWidth > innerHeight;
 const lage = () => isLandscape() ? "quer" : "hoch";
 const wrapOn = () => !!state.wrap[lage()];
+const compactOn = () => !!state.compact[lage()];
 const timesFor = view => state.times[lage()][view];
 
 function runs(cols) {
@@ -598,6 +609,18 @@ function layoutDay(spans, cols, maxLanes) {
 function grid(days, lanes, week) {
   const today = startOfDay(new Date());
   const cols = visibleCols();
+  // Schmale Spalten: nur Woche, und nur wenn eingestellt. Namen stehen dann über jedem Tag (Zeile 1).
+  const compact = week && compactOn();
+  const top = compact ? 1 : 0;
+  // Anfangsbuchstaben; wenn zwei gleich sind (Andreas/Anton), zwei Buchstaben
+  const ini = cols.map(p => nameOf(p)[0] || "?");
+  // Bei gleichem Anfang: erster Buchstabe + der erste, an dem sich die Namen unterscheiden (Andreas/Anton → Ad/At)
+  const short = cols.map((p, i) => {
+    const n = nameOf(p), twins = cols.map(nameOf).filter((x, j) => j !== i && x[0] === n[0]);
+    if (!twins.length) return ini[i];
+    let k = 1; while (k < n.length && twins.some(x => x[k] === n[k])) k++;
+    return n[0] + (n[k] || "").trim();
+  });
   const colOf = p => cols.indexOf(p);
   const hol = holidaysAround(days[0]);
   const evs = state.events;
@@ -613,8 +636,8 @@ function grid(days, lanes, week) {
   }
   const colorOf = (e, p) => MULTI_COLORS[(slotOf.get(e.refs[0].id + "|" + p) || 0) % MULTI_COLORS.length];
 
-  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""} ${wrapOn() ? "wrap" : ""}" style="--cols:${cols.length}">
-    <div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`;
+  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""} ${wrapOn() || compact ? "wrap" : ""} ${compact ? "compact" : ""} ${compact && !wrapOn() ? "clamp" : ""}" style="--cols:${cols.length}">
+    ${compact ? "" : `<div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`}`;
   for (const d of days) {
     const todays = evs.filter(e => occursOn(e, d));
     const spans = [], bars = [];
@@ -634,10 +657,14 @@ function grid(days, lanes, week) {
     const h = hol[dayKey(d)];
     const red = d.getDay() === 0 || d.getDay() === 6 || h;
     const fe = ferienAt(d);
+    // Welche Spalten haben heute etwas? Die anderen werden schmal.
+    const used = cols.map((_, c) => spans.some(x => c >= x.from && c <= x.to) || bars.some(b => b.c === c));
+    const tpl = compact ? `grid-template-columns:36px ${used.map(u => u ? "minmax(0,1fr)" : "20px").join(" ")};` : "";
     const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we", fe && "ferien"].filter(Boolean).join(" ");
-    html += `<div class="prow ${cls}" style="--lanes:${lanes}">
+    html += `<div class="prow ${cls}" style="--lanes:${lanes};${tpl}">
       <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span>${fe ? `<em class="ferl" title="${esc(fe)}">Ferien</em>` : ""}${lanes === 1 && hidden ? `<em class="pmore1">+${hidden}</em>` : ""}</button>
       ${cols.map((_, c) => `<div class="pcell" style="grid-column:${c + 2};grid-row:1/-1"></div>`).join("")}
+      ${compact ? cols.map((p, c) => `<span class="pnm ${used[c] ? "" : "e"}" style="grid-column:${c + 2};--c:${PERSONS[p].color}">${esc(used[c] ? nameOf(p) : short[c])}</span>`).join("") : ""}
       ${placed.map(pl => {
         const e = pl.e, many = pl.to > pl.from;
         const k = pl.multi ? "multi" : e.kind;
@@ -645,9 +672,9 @@ function grid(days, lanes, week) {
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
         const tm = timesFor(week ? "woche" : "monat");
         const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti"><span>${fmtTime(e.start)}</span>${tm === "startend" ? `<span>–${fmtTime(e.end)}</span>` : ""}</span>` : "";
-        return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
+        return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1 + top};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
       }).join("")}
-      ${lanes === 1 ? "" : over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes}">+${n}</button>` : "").join("")}
+      ${lanes === 1 ? "" : over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes + top}">+${n}</button>` : "").join("")}
       ${bars.map(b => `<i class="pbar" style="grid-column:${b.c + 2};grid-row:1/-1;--c:${b.color};margin-left:${2 + b.slot * 5}px"></i>`).join("")}
     </div>`;
   }
@@ -665,7 +692,7 @@ function viewWeek() {
   // Bahnhöhe = 2 × Schriftgröße (wächst mit, wenn am Handy größere Schrift eingestellt ist)
   const laneH = 2 * (innerWidth > 600 ? 11 : 10) * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
   const lanes = Math.max(1, Math.min(4, Math.floor(((avail - 32) / 7 - 4) / laneH)));
-  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), wrapOn() ? 8 : lanes, true);
+  return grid(Array.from({ length: 7 }, (_, i) => addDays(m, i)), wrapOn() || compactOn() ? 8 : lanes, true);
 }
 
 function viewMonth() {
@@ -1002,7 +1029,7 @@ function render() {
   fitGrid(); requestAnimationFrame(fitGrid);
   if (t) {
     // Heute ganz oben – notfalls unten Platz anfügen, damit auch Ende des Monats heute oben stehen kann
-    const headH = g.querySelector(".phead").offsetHeight;
+    const headH = g.querySelector(".phead")?.offsetHeight || 0;
     g.scrollTop = 0;
     const target = Math.max(0, Math.round(t.getBoundingClientRect().top - g.getBoundingClientRect().top - headH));
     const missing = target + g.clientHeight - g.scrollHeight;
