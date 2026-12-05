@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.0";
+const VERSION = "4.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -614,13 +614,6 @@ function grid(days, lanes, week) {
   const top = compact ? 1 : 0;
   // Anfangsbuchstaben; wenn zwei gleich sind (Andreas/Anton), zwei Buchstaben
   const ini = cols.map(p => nameOf(p)[0] || "?");
-  // Bei gleichem Anfang: erster Buchstabe + der erste, an dem sich die Namen unterscheiden (Andreas/Anton → Ad/At)
-  const short = cols.map((p, i) => {
-    const n = nameOf(p), twins = cols.map(nameOf).filter((x, j) => j !== i && x[0] === n[0]);
-    if (!twins.length) return ini[i];
-    let k = 1; while (k < n.length && twins.some(x => x[k] === n[k])) k++;
-    return n[0] + (n[k] || "").trim();
-  });
   const colOf = p => cols.indexOf(p);
   const hol = holidaysAround(days[0]);
   const evs = state.events;
@@ -659,12 +652,12 @@ function grid(days, lanes, week) {
     const fe = ferienAt(d);
     // Welche Spalten haben heute etwas? Die anderen werden schmal.
     const used = cols.map((_, c) => spans.some(x => c >= x.from && c <= x.to) || bars.some(b => b.c === c));
-    const tpl = compact ? `grid-template-columns:36px ${used.map(u => u ? "minmax(0,1fr)" : "20px").join(" ")};` : "";
+    const tpl = compact ? `grid-template-columns:36px ${used.map(u => u ? "minmax(0,1fr)" : "11px").join(" ")};` : "";
     const cls = [+d === +today && "today", (d.getDay() === 0 || d.getDay() === 6 || h) && "we", fe && "ferien"].filter(Boolean).join(" ");
     html += `<div class="prow ${cls}" style="--lanes:${lanes};${tpl}">
       <button class="pdate ${red ? "red" : ""}" data-day="${dayKey(d)}"><b>${d.getDate()}</b><span>${WD[d.getDay()].slice(0, 2)}</span>${fe ? `<em class="ferl" title="${esc(fe)}">Ferien</em>` : ""}${lanes === 1 && hidden ? `<em class="pmore1">+${hidden}</em>` : ""}</button>
       ${cols.map((_, c) => `<div class="pcell" style="grid-column:${c + 2};grid-row:1/-1"></div>`).join("")}
-      ${compact ? cols.map((p, c) => `<span class="pnm ${used[c] ? "" : "e"}" style="grid-column:${c + 2};--c:${PERSONS[p].color}">${esc(used[c] ? nameOf(p) : short[c])}</span>`).join("") : ""}
+      ${compact ? cols.map((p, c) => `<span class="pnm ${used[c] ? "" : "e"}" style="grid-column:${c + 2};--c:${PERSONS[p].color}">${esc(used[c] ? nameOf(p) : ini[c])}</span>`).join("") : ""}
       ${placed.map(pl => {
         const e = pl.e, many = pl.to > pl.from;
         const k = pl.multi ? "multi" : e.kind;
