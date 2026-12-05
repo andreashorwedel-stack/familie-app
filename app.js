@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.1";
+const VERSION = "4.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -661,11 +661,14 @@ function grid(days, lanes, week) {
       ${placed.map(pl => {
         const e = pl.e, many = pl.to > pl.from;
         const k = pl.multi ? "multi" : e.kind;
+        // Mehrtages-Balken in der ersten Spalte: Termin etwas einrücken, damit der Balken den Text nicht verdeckt
+        const barSlots = bars.filter(b => b.c === pl.from).map(b => b.slot);
+        const indent = !pl.multi && barSlots.length ? `margin-left:${7 + Math.max(...barSlots) * 5}px;` : "";
         const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
         const tm = timesFor(week ? "woche" : "monat");
         const time = tm !== "none" && !e.allDay && !pl.multi ? `<span class="ti"><span>${fmtTime(e.start)}</span>${tm === "startend" ? `<span>–${fmtTime(e.end)}</span>` : ""}</span>` : "";
-        return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1 + top};${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
+        return `<button class="pev ${k}${many ? " span" : ""}${e.pending ? " pending" : ""}" style="grid-column:${pl.from + 2}/${pl.to + 3};grid-row:${pl.lane + 1 + top};${indent}${style}" data-ev="${esc(e.refs[0].calId + "|" + e.refs[0].id)}">${dt}${time}<span class="tt">${esc(e.title)}</span></button>`;
       }).join("")}
       ${lanes === 1 ? "" : over.map((n, c) => n ? `<button class="pmore" data-day="${dayKey(d)}" style="grid-column:${c + 2};grid-row:${lanes + top}">+${n}</button>` : "").join("")}
       ${bars.map(b => `<i class="pbar" style="grid-column:${b.c + 2};grid-row:1/-1;--c:${b.color};margin-left:${2 + b.slot * 5}px"></i>`).join("")}
