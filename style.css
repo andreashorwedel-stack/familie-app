@@ -297,6 +297,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .pgrid.wrap .pev.span .ti{justify-content:center}
 .themewahl{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;gap:3px;border-radius:12px}
 .themewahl button{padding:9px 4px;font-size:14px}
+.startwahl{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;gap:3px;border-radius:12px}
+.startwahl button{padding:9px 4px;font-size:14px}
 
 /* Gewählte Option im Umschalter: hell = weiß, dunkel = warm getönt */
 .seg button[aria-pressed="true"]{background:var(--seg-on,var(--panel));color:var(--ink)}

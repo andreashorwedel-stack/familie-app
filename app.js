@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "3.8";
+const VERSION = "3.9";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -34,9 +34,10 @@ const state = {
     hoch: { liste: "startend", woche: "none", monat: "none", ...(t.hoch || {}) },
     quer: { liste: "startend", woche: "start", monat: "start", ...(t.quer || {}) },
   }))(store.get("times2", {})),
-  tab: store.get("tab", "kalender"),
+  // Startansicht aus den Einstellungen: "zuletzt" = wie beim letzten Mal, sonst immer Kalender mit Liste/Woche/Monat
+  tab: store.get("startView", "zuletzt") === "zuletzt" ? store.get("tab", "kalender") : "kalender",
   loadedAt: 0,
-  calView: store.get("calView", "liste"), // liste | woche | monat
+  calView: (v => v === "zuletzt" ? store.get("calView", "liste") : v)(store.get("startView", "zuletzt")), // liste | woche | monat
   schoolKid: store.get("schoolKid", null),  // Schule: null = alle, sonst Kind
   open: store.get("open", { hw: false, tt: true }), // auf-/zugeklappte Bereiche in „Schule“
   showHol: store.get("showHol", true),      // Feiertage RLP anzeigen
@@ -462,6 +463,10 @@ function showSettings(which = lage()) {
       <div class="pushrow"><input type="text" id="monlink" readonly value="${esc(m.installUrl)}" style="flex:1;min-width:0;font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text">
       <button class="mini" id="moncopy">Kopieren</button></div>` : `<label>Monitor</label>
       <p class="small muted">📺 Installations-Link noch nicht geladen (gemeinsamer Speicher: ${shared.error ? "Fehler – " + esc(shared.error) : shared.ready ? "verbunden, aber kein Link gefunden" : "verbindet …"}). Einstellungen gleich nochmal öffnen.</p>`; })() : ""}
+    <label>Beim Öffnen der App zeigen</label>
+    <div class="seg startwahl">${[["zuletzt", "Zuletzt"], ["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) =>
+      `<button data-start-pick="${k}" aria-pressed="${store.get("startView", "zuletzt") === k}">${l}</button>`).join("")}</div>
+    <p class="small muted">„Zuletzt“ öffnet so, wie die App zuletzt war. Sonst startet sie immer im Kalender mit dieser Ansicht.</p>
     <label>Im Kalender anzeigen</label>
     <div class="toglist">
       <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
@@ -493,6 +498,10 @@ function showSettings(which = lage()) {
   document.querySelectorAll("[data-lage]").forEach(b => b.onclick = () => showSettings(b.dataset.lage));
   const mc = $("#moncopy");
   if (mc) mc.onclick = () => { const i = $("#monlink"); navigator.clipboard?.writeText(i.value).then(() => toast("Link kopiert ✓"), () => { i.select(); }); };
+  document.querySelectorAll("[data-start-pick]").forEach(b => b.onclick = () => {
+    store.set("startView", b.dataset.startPick);
+    document.querySelectorAll("[data-start-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
   $("#opt-hol").onchange = e => { state.showHol = e.target.checked; store.set("showHol", state.showHol); render(); };
   $("#opt-fer").onchange = e => { state.showFerien = e.target.checked; store.set("showFerien", state.showFerien); render(); };
   const savePrefs = upd => {
