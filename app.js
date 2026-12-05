@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.2";
+const VERSION = "4.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -663,7 +663,7 @@ function grid(days, lanes, week) {
         const k = pl.multi ? "multi" : e.kind;
         // Mehrtages-Balken in der ersten Spalte: Termin etwas einrücken, damit der Balken den Text nicht verdeckt
         const barSlots = bars.filter(b => b.c === pl.from).map(b => b.slot);
-        const indent = !pl.multi && barSlots.length ? `margin-left:${7 + Math.max(...barSlots) * 5}px;` : "";
+        const indent = barSlots.length ? `margin-left:${7 + Math.max(...barSlots) * 5}px;` : "";
         const style = pl.multi ? `--c:${pl.color}` : `--c:${PERSONS[e.persons.find(p => colOf(p) === pl.from) ?? e.persons[0]].color}`;
         const dt = many && !pl.multi && e.kind === "normal" ? dots(e.persons.filter(p => colOf(p) >= pl.from && colOf(p) <= pl.to)) : "";
         const tm = timesFor(week ? "woche" : "monat");
