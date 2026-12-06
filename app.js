@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.4";
+const VERSION = "4.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -921,31 +921,35 @@ const stripDish = x => ({ text: x.text, cat: x.cat || "", last: x.last || null, 
 function agoText(ms, today) {
   if (!ms) return "";
   const n = Math.round((today - ms) / 864e5);
-  return n <= 0 ? "heute" : n === 1 ? "gestern" : n < 14 ? `vor ${n} Tagen` : n < 70 ? `vor ${Math.round(n / 7)} Wochen` : n < 730 ? `vor ${Math.round(n / 30)} Monaten` : "vor über 2 Jahren";
+  return n <= 0 ? "heute" : n === 1 ? "gestern" : n < 14 ? `vor ${n} Tagen` : n < 70 ? `vor ${Math.round(n / 7)} Wo.` : n < 730 ? `vor ${Math.round(n / 30)} Mon.` : "vor über 2 J.";
 }
 
 /** Sammlung, sortiert: am längsten nicht gegessen zuerst. Gelöschte (hidden) bleiben weg. */
-function dishList() {
-  return shared.dishes.filter(x => !x.hidden && x.text).sort((a, b) => (a.last || 0) - (b.last || 0) || a.text.localeCompare(b.text, "de"));
+function dishList(sort = "alt") {
+  const az = (a, b) => a.text.localeCompare(b.text, "de");
+  const by = sort === "az" ? az : sort === "neu" ? (a, b) => (b.last || 0) - (a.last || 0) || az(a, b) : (a, b) => (a.last || 0) - (b.last || 0) || az(a, b);
+  return shared.dishes.filter(x => !x.hidden && x.text).sort(by);
 }
 
 function ideasCard() {
   const today = startOfDay(new Date());
   const cat = state.dishCat || "alle";
-  const all = dishList().filter(x => cat === "alle" || x.cat === cat || (cat === "woche" && !x.cat));
+  if (!state.dishSort) state.dishSort = store.get("dishSort", "alt");
+  const sort = state.dishSort || "alt";
+  const all = dishList(sort).filter(x => cat === "alle" || x.cat === cat || (cat === "woche" && !x.cat));
   const can = isParent() && canEditMeals();
   const planned = new Map(state.meals.filter(m => m.date >= today).map(m => [dishId(m.title), m.date]));
   const LIMIT = 10;
   const rows = all.map((x, i) => {
     const pl = planned.get(x.id);
-    const info = [pl ? `📅 geplant ${WD[pl.getDay()].slice(0, 2)} ${pl.getDate()}.` : x.last ? `zuletzt ${agoText(x.last, today)}` : "noch nicht gegessen", x.cat === "we" ? "Wochenende" : ""].filter(Boolean).join(" · ");
-    return `<div class="dish ${i >= LIMIT && !state.dishAll ? "rest" : ""}" data-name="${esc(x.text.toLowerCase())}"${i >= LIMIT && !state.dishAll ? " hidden" : ""}>
-      <span class="w"><b>${esc(x.text)}</b><small>${info}</small></span>
-      ${can ? `<button class="mini" data-plandish="${esc(x.id)}">Einplanen</button><button class="mini x" data-deldish="${esc(x.id)}" aria-label="Aus der Sammlung entfernen">✕</button>` : ""}
-    </div>`;
+    const info = pl ? `📅 ${WD[pl.getDay()].slice(0, 2)} ${pl.getDate()}.` : x.last ? agoText(x.last, today) : "noch nie";
+    const rest = i >= LIMIT && !state.dishAll;
+    return `<button class="dish ${rest ? "rest" : ""} ${pl ? "pl" : ""}" data-name="${esc(x.text.toLowerCase())}"${rest ? " hidden" : ""} ${can ? `data-dish="${esc(x.id)}"` : "disabled"}>
+      <b>${esc(x.text)}</b><small>${info}</small></button>`;
   }).join("");
-  return `<div class="card" id="ideas"><h3 class="ch">Ideensammlung <small>${all.length} Gerichte · lange nicht gegessen zuerst</small></h3>
+  return `<div class="card" id="ideas"><h3 class="ch">Ideensammlung <small>${all.length} Gerichte${can ? " · antippen zum Einplanen" : ""}</small></h3>
     <div class="seg dishcat">${[["alle", "Alle"], ["woche", "Unter der Woche"], ["we", "Wochenende"]].map(([k, l]) => `<button data-dishcat="${k}" aria-pressed="${cat === k}">${l}</button>`).join("")}</div>
+    <div class="dishsort"><span>Sortieren:</span>${[["alt", "ewig nicht"], ["neu", "zuletzt gegessen"], ["az", "A–Z"]].map(([k, l]) => `<button data-dishsort="${k}" aria-pressed="${sort === k}">${l}</button>`).join("")}</div>
     <input type="search" id="dishq" placeholder="🔍 Gericht suchen …" enterkeyhint="search" autocomplete="off">
     <div class="dishes">${rows || `<p class="muted">Noch keine Gerichte in der Sammlung.</p>`}</div>
     ${all.length > LIMIT && !state.dishAll ? `<button class="more" id="dishall">Alle ${all.length} zeigen</button>` : ""}
@@ -959,6 +963,16 @@ document.addEventListener("input", e => {
   document.querySelectorAll("#ideas .dish").forEach(r => { r.hidden = q ? !r.dataset.name.includes(q) : r.classList.contains("rest"); });
   const more = $("#dishall"); if (more) more.hidden = !!q;
 });
+
+/** Gericht angetippt: einplanen oder aus der Sammlung nehmen */
+function dishSheet(id) {
+  const x = shared.dishes.find(d => d.id === id); if (!x) return;
+  const today = startOfDay(new Date());
+  openSheet(`<h2>${esc(x.text)}</h2><p class="muted">${x.last ? `Zuletzt gegessen ${agoText(x.last, today)} (${new Date(x.last).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric", year: "2-digit" })})` : "Noch nicht gegessen"}${x.cat === "we" ? " · Wochenende" : ""}</p>
+    <div class="actions"><button class="danger" id="ds-del">✕ Aus der Sammlung</button><button data-close>Abbrechen</button><button class="primary" id="ds-plan">Einplanen</button></div>`);
+  $("#ds-plan").onclick = () => { closeSheet(); setTimeout(() => planText(x.text), 220); };
+  $("#ds-del").onclick = () => { closeSheet(); setTimeout(() => delDish(id), 220); };
+}
 
 function addDishSheet() {
   let cat = "woche";
@@ -1583,10 +1597,10 @@ document.addEventListener("click", e => {
   if (t.closest("#dishall")) { state.dishAll = true; render(); return; }
   const dc = t.closest("[data-dishcat]");
   if (dc) { state.dishCat = dc.dataset.dishcat; render(); return; }
-  const pd = t.closest("[data-plandish]");
-  if (pd) { const x = shared.dishes.find(d => d.id === pd.dataset.plandish); if (x) planText(x.text); return; }
-  const dd = t.closest("[data-deldish]");
-  if (dd) { delDish(dd.dataset.deldish); return; }
+  const ds = t.closest("[data-dishsort]");
+  if (ds) { state.dishSort = ds.dataset.dishsort; store.set("dishSort", state.dishSort); render(); return; }
+  const di = t.closest("[data-dish]");
+  if (di) { dishSheet(di.dataset.dish); return; }
   if (t.closest("#addnote")) { addNoteSheet("note"); return; }
   if (t.closest("#adddriver")) { addNoteSheet("driver"); return; }
   const plan = t.closest("[data-plan]");
