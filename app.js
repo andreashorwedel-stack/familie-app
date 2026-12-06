@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.7";
+const VERSION = "4.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -800,7 +800,8 @@ function viewSchool() {
     const kids = plans.map(x => x.person).sort((a, b) => a - b);
     if (kid != null && !kids.includes(kid)) { html += `<div class="card"><h3 class="ch">Stundenplan</h3><p class="muted">Für ${esc(nameOf(kid))} liegt noch kein Stundenplan aus WebUntis vor.</p></div>`; return html; }
     // Kinder mit genau gleichem Stundenplan (z.B. Zwillinge in einer Klasse) nur einmal zeigen
-    const sig = k => JSON.stringify(plans.find(x => x.person === k).cells || []);
+    // Vergleich unabhängig von der Reihenfolge der Felder (WebUntis liefert sie je Kind anders sortiert)
+    const sig = k => (plans.find(x => x.person === k).cells || []).map(x => [x.r, x.c, x.s, !!x.x, !!x.ch, !!x.ex, x.n || ""].join("|")).sort().join("\n");
     const groups = [];
     for (const k of kids) { const g = groups.find(g => sig(g[0]) === sig(k)); g ? g.push(k) : groups.push([k]); }
     const sel0 = kid != null ? kid : kids.includes(state.ttKid) ? state.ttKid : kids[0];
