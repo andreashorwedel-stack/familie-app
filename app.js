@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.6";
+const VERSION = "4.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];

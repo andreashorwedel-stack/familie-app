@@ -39,7 +39,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .chip.hw[aria-pressed="true"]{background:var(--school);border-color:var(--school);color:#fff}
 .chip.ex[aria-pressed="true"]{background:var(--exam);border-color:var(--exam);color:#fff}
 
-main{padding:8px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 80px);max-width:720px;margin:0 auto;display:grid;gap:14px}
+main{padding:8px max(8px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 80px);max-width:720px;margin:0 auto;display:grid;gap:14px}
 .day h3{margin:8px 0 6px;font-size:20px;display:flex;align-items:baseline;gap:8px}
 .day h3 span{font-size:14px;font-weight:500;color:var(--muted)}
 .day h3.red span{color:var(--school)}
@@ -59,7 +59,7 @@ main{padding:8px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bo
 .car{font-size:13px;background:var(--soft);padding:3px 9px;border-radius:20px;white-space:nowrap;flex:none}
 .more{border:1.5px dashed var(--line);background:none;border-radius:12px;padding:14px;color:var(--muted)}
 
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 10px}
 .card.center,.center{text-align:center}
 .big{font-size:21px;font-weight:700;margin:0 0 6px}
 .muted{color:var(--muted)} .small{font-size:13px}
