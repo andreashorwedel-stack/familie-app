@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.5";
+const VERSION = "4.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -739,7 +739,11 @@ function viewSchool() {
     .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
   // … und aus WebUntis (doppelte weglassen)
   const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
-    .map(x => ({ date: new Date(x.date + "T00:00:00"), persons: [x.person],
+    .map(x => x.src === "Nachricht"
+      // von einer Lehrkraft per WebUntis-Nachricht angekündigt
+      ? ({ date: new Date(x.date + "T00:00:00"), persons: [x.person], title: x.type === "exam" ? x.subject : `${x.subject} HÜ`,
+        note: x.msg ? `„${x.msg}“` : "", kind: x.type === "exam" ? "exam" : "homework", src: `✉️ aus einer WebUntis-Nachricht${x.from ? " von " + x.from : ""}` })
+      : ({ date: new Date(x.date + "T00:00:00"), persons: [x.person],
       title: x.type === "exam" ? x.subject + (x.text && x.text !== "Klassenarbeit" ? " – " + x.text : "") : `${x.subject} HÜ`,
       note: x.type === "homework" ? x.text : "", kind: x.type === "exam" ? "exam" : "homework", src: "WebUntis" }))
     .filter(x => x.date >= cutoff)
@@ -795,7 +799,12 @@ function viewSchool() {
   if (plans.length) {
     const kids = plans.map(x => x.person).sort((a, b) => a - b);
     if (kid != null && !kids.includes(kid)) { html += `<div class="card"><h3 class="ch">Stundenplan</h3><p class="muted">Für ${esc(nameOf(kid))} liegt noch kein Stundenplan aus WebUntis vor.</p></div>`; return html; }
-    const sel = kid != null ? kid : kids.includes(state.ttKid) ? state.ttKid : kids[0];
+    // Kinder mit genau gleichem Stundenplan (z.B. Zwillinge in einer Klasse) nur einmal zeigen
+    const sig = k => JSON.stringify(plans.find(x => x.person === k).cells || []);
+    const groups = [];
+    for (const k of kids) { const g = groups.find(g => sig(g[0]) === sig(k)); g ? g.push(k) : groups.push([k]); }
+    const sel0 = kid != null ? kid : kids.includes(state.ttKid) ? state.ttKid : kids[0];
+    const sel = kid != null ? kid : groups.find(g => g.includes(sel0))[0];
     const tt = plans.find(x => x.person === sel);
     // neues Format: cells [{r,c,s,x,ch,ex,n}]; altes Format: days + cancelled
     const cells = tt.cells || (tt.days || []).flatMap((row, r) => row.map((s, c) => ({ r, c, s, x: (tt.cancelled || []).some(([a, b]) => a === r && b === c) })));
@@ -806,7 +815,7 @@ function viewSchool() {
     const openTt = state.open.tt;
     html += `<div class="card"><button class="fold" data-fold="tt" aria-expanded="${openTt}"><h3 class="ch">Stundenplan <small>${kid == null ? "" : esc(nameOf(sel)) + " · "}Woche ab ${wk.getDate()}.${wk.getMonth() + 1}.</small></h3><span>${openTt ? "▾" : "▸"}</span></button>`;
     if (!openTt) { html += `</div>`; return html; }
-    html += `${kid == null ? `<div class="chips">${kids.map(k => `<button class="chip" data-tt="${k}" aria-pressed="${k === sel}"><i style="background:${PERSONS[k].color}"></i>${esc(nameOf(k))}</button>`).join("")}</div>` : ""}
+    html += `${kid == null ? `<div class="chips">${groups.map(g => `<button class="chip" data-tt="${g[0]}" aria-pressed="${g.includes(sel)}">${g.map(k => `<i style="background:${PERSONS[k].color}"></i>`).join("")}${g.map(k => esc(nameOf(k))).join(" & ")}</button>`).join("")}</div>` : ""}
       <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d} ${addDays(wk, i).getDate()}.</th>`).join("")}</tr>
       ${rows.map(r => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${[0, 1, 2, 3, 4].map(c => {
         const x = at.get(r + "-" + c);
