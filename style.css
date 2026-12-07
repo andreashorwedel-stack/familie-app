@@ -72,7 +72,7 @@ main{padding:8px max(8px,env(safe-area-inset-left)) calc(env(safe-area-inset-bot
 .meal{display:flex;gap:14px;padding:10px 0;border-top:1px solid var(--line2)}
 .meal:first-child{border-top:0}
 .meal b{width:70px;flex:none}
-.meal.now{background:var(--today);margin:0 -18px;padding:10px 18px}
+.meal.now{background:var(--today)}
 
 .primary{background:var(--band);color:var(--band-ink);border:0;border-radius:12px;padding:13px 22px;font-weight:600;font-size:17px}
 .danger{background:none;border:1.5px solid var(--exam);color:var(--exam);border-radius:12px;padding:12px 18px;font-weight:600}
@@ -202,7 +202,7 @@ main{padding-top:2px}
 .meal b{width:64px;flex:none}
 .meal span{flex:1;min-width:0}
 .meal em{font-style:normal;color:var(--muted)}
-.meal.now{background:var(--today);border-radius:10px;padding-inline:10px}
+.meal.now{background:var(--today);border-radius:10px;padding-inline:10px;margin:0;width:100%;border-top-color:transparent}
 .meal.past{opacity:.5}
 .meal:disabled{color:inherit;cursor:default}
 .sep{margin:12px 0 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
