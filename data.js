@@ -77,6 +77,7 @@ async function firebase(accessToken) {
 
 /** Startet den Speicher. accessToken nur für Firebase nötig. */
 export async function init(accessToken, demo) {
+  if (backend && backend !== "demo") return; // schon verbunden
   if (!FIREBASE) {
     // Ohne Firebase: im Demo-Modus Beispieldaten, sonst leerer Speicher nur auf diesem Gerät
     if (demo) demoSeed();
@@ -181,6 +182,14 @@ export async function savePushPrefs(prefs) {
 }
 export function pushPrefs() {
   try { return JSON.parse(localStorage.getItem("familie.pushPrefs")) || {}; } catch { return {}; }
+}
+
+/** Ein einzelnes Dokument lesen (oder null). */
+export async function get(collection, id) {
+  if (backend === "demo" || !backend) return (demoRead(collection) || []).find(x => x.id === id) || null;
+  const { db, fs } = backend;
+  const d = await fs.getDoc(fs.doc(db, collection, id));
+  return d.exists() ? { id: d.id, ...d.data() } : null;
 }
 
 /** Dokument mit fester ID anlegen oder ersetzen (z.B. Haken für eine Hausaufgabe). */

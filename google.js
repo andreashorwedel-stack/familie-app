@@ -27,6 +27,8 @@ export const configured = () => !!CLIENT_ID;
 export const auth = () => load();
 export const isValid = () => { const a = load(); return !!(a && a.token && a.exp > Date.now()); };
 export const wasSignedIn = () => !!load();
+/** Läuft die Anmeldung in den nächsten ms Millisekunden ab? (Google-Zugang gilt nur 1 Stunde) */
+export const expiresSoon = (ms) => { const a = load(); return !a || !a.token || a.exp - Date.now() < ms; };
 
 /** Zur Google-Anmeldung. silent=true versucht es ohne Rückfrage (klappt, wenn man bei Google noch angemeldet ist). */
 export function signIn(silent = false) {
@@ -97,6 +99,12 @@ export async function listEvents(calId, from, to, persons) {
     pageToken = r.nextPageToken || "";
   } while (pageToken);
   return out;
+}
+
+/** Freigegebenen Kalender in die eigene Kalenderliste aufnehmen. Gibt true/false zurück. */
+export async function addToList(calId) {
+  try { await api("/users/me/calendarList", { method: "POST", body: JSON.stringify({ id: calId }) }); return true; }
+  catch (e) { if (e.message === "auth") throw e; return false; }
 }
 
 export async function insertEvent(calId, body) {

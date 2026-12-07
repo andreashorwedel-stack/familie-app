@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.8";
+const VERSION = "4.9";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -134,6 +134,10 @@ function publishNames() {
 /** Eltern legen die IDs der Zusatzkalender (Essen, Müll, Geburtstage) ab – der Monitor holt darüber die Einträge. */
 function publishCals() {
   if (!isParent() || !shared.ready || !state.cals?.extra) return;
+  // Familienkalender-IDs ablegen: neue Handys der Familie können sie damit selbst in ihre Kalenderliste aufnehmen
+  const ids = state.cals.family.map(c => ({ id: c.id, persons: c.persons })).sort((a, b) => a.id.localeCompare(b.id));
+  const old = shared.family.find(d => d.id === "calIds");
+  if (ids.length && JSON.stringify(old?.list || []) !== JSON.stringify(ids)) D.set("family", "calIds", { list: ids }).catch(() => {});
   const x = state.cals.extra, want = { meal: x.meal || null, trash: x.trash || null, birthday: x.birthday || null };
   const doc = shared.family.find(d => d.id === "calendars");
   if (doc && ["meal", "trash", "birthday"].every(k => (doc[k] || null) === want[k])) return;
@@ -234,9 +238,20 @@ async function loadDataNow() {
       store.set("names", names);
       publishCals();
     }
-    if (!state.cals.family.length) { state.mode = "error"; state.error = "Mit diesem Google-Konto sind keine Familienkalender sichtbar."; render(); return; }
+    if (!state.cals.family.length) {
+      // Neues Handy: freigegebene Familienkalender stehen oft noch nicht in der Kalenderliste – selbst aufnehmen
+      const added = await subscribeFamilyCalendars();
+      if (added) state.cals = await G.resolveCalendars();
+    }
+    if (!state.cals.family.length) {
+      const who = G.auth()?.email || "dieses Konto";
+      state.mode = "error";
+      state.error = `Mit ${who} sind keine Familienkalender sichtbar. Die Familienkalender müssen in Google Kalender für genau diese Adresse freigegeben sein (Kalender → Einstellungen → „Für bestimmte Personen freigeben“).`;
+      render(); return;
+    }
     const hadOutbox = outbox.length > 0;
     await flushOutbox();
+    await flushPendingMeal();
     if (hadOutbox) toast("Offline eingetragene Termine hochgeladen ✓");
     serverEvents = (await Promise.all(state.cals.family.map(c => G.listEvents(c.id, from, to, c.persons)))).flat();
     state.meals = state.cals.extra.meal
@@ -257,6 +272,34 @@ async function loadDataNow() {
     state.mode = "error"; state.error = e.message;
   }
   render();
+}
+
+/** Kalender-IDs aus dem gemeinsamen Speicher holen und in die eigene Google-Kalenderliste aufnehmen. */
+async function subscribeFamilyCalendars() {
+  try {
+    await D.init(G.auth()?.token, false);
+    const doc = await D.get("family", "calIds");
+    if (!doc?.list?.length) return false;
+    let ok = 0;
+    for (const c of doc.list) if (await G.addToList(c.id)) ok++;
+    console.log(`Familienkalender aufgenommen: ${ok} von ${doc.list.length}`);
+    return ok > 0;
+  } catch (e) { if (e.message === "auth") throw e; console.warn("Kalender aufnehmen:", e.message); return false; }
+}
+
+/** Essen, das wegen abgelaufener Anmeldung nicht gespeichert wurde, nach der Neuanmeldung nachtragen. */
+async function flushPendingMeal() {
+  const p = store.get("pendingMeal", null);
+  if (!p || !state.cals.extra.meal) return;
+  store.set("pendingMeal", null);
+  const d = new Date(p.key + "T00:00:00");
+  const existing = (await G.listEvents(state.cals.extra.meal, d, addDays(d, 1), [])).filter(e => +startOfDay(e.start) === +d);
+  if (existing.length) {
+    await G.patchEvent(existing[0].calId, existing[0].id, { summary: p.title });
+    for (const x of existing.slice(1)) await G.deleteEvent(x.calId, x.id);
+  } else await G.insertEvent(state.cals.extra.meal, { summary: p.title, start: { date: p.key }, end: { date: dayKey(addDays(d, 1)) } });
+  if (p.wishId) D.remove("wishes", p.wishId).catch(() => {});
+  setTimeout(() => toast(`Essen am ${d.getDate()}.${d.getMonth() + 1}. gespeichert ✓`), 500);
 }
 
 function showOfflineError() {
@@ -1050,7 +1093,15 @@ function editMeal(key, preset = "", wishId = null) {
       if (!old) D.set("dishes", id, { text: title, cat: we ? "we" : "woche", last: d <= startOfDay(new Date()) ? +d : null }).catch(() => {});
       else if (old.hidden) D.set("dishes", id, { ...stripDish(old), hidden: false }).catch(() => {});
       await done();
-    } catch (e) { err.textContent = "Ging nicht: " + e.message; }
+    } catch (e) {
+      if (e.message === "auth") {
+        // Google-Anmeldung abgelaufen: merken, neu anmelden, danach automatisch speichern
+        store.set("pendingMeal", { key, title, wishId });
+        err.textContent = "Anmeldung wird erneuert – wird gleich gespeichert …";
+        setTimeout(() => G.signIn(true), 300); return;
+      }
+      err.textContent = "Ging nicht: " + e.message;
+    }
   };
   const del = $("#m-del");
   if (del) del.onclick = async () => {
@@ -1292,6 +1343,12 @@ window.addEventListener("resize", () => {
 function openSheet(html) {
   const s = $("#sheet");
   s.innerHTML = `<div class="sheet-body">${html}</div>`;
+  // „OK“/Enter auf der Tastatur = Speichern (Hauptknopf unten), nicht nur Tastatur zu
+  s.querySelectorAll("input[type=text], input:not([type])").forEach(i => i.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const b = s.querySelector(".actions .primary");
+    if (b && !b.disabled) { e.preventDefault(); i.blur(); b.click(); }
+  }));
   s.hidden = false;
   requestAnimationFrame(() => s.classList.add("open"));
 }
@@ -1508,6 +1565,7 @@ function showAdd(date = new Date(), edit = null) {
         try {
           for (const t of targets) await G.insertEvent(t, body);
         } catch (e) {
+          if (e.message === "auth") { queue(); closeSheet(); render(); toast("Anmeldung wird erneuert – Termin wird gleich gespeichert"); setTimeout(() => G.signIn(true), 600); return; }
           if (!isNetworkError(e)) throw e;
           queue(); closeSheet(); render(); toast("Kein Netz – wird später hochgeladen"); return;
         }
@@ -1691,10 +1749,15 @@ window.addEventListener("online", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.mode === "live" && Date.now() - state.loadedAt > 5 * 60e3) {
-    G.isValid() ? loadData() : G.signIn(true);
-  }
+  if (document.visibilityState !== "visible" || state.mode !== "live") return;
+  // Google-Zugang gilt nur 1 Stunde: rechtzeitig erneuern, bevor man etwas eintippt
+  if (G.expiresSoon(10 * 60e3)) { G.signIn(true); return; }
+  if (Date.now() - state.loadedAt > 5 * 60e3) loadData();
 });
+// Auch bei offener App: kurz vor Ablauf erneuern, aber nur wenn gerade nichts eingegeben wird
+setInterval(() => {
+  if (document.visibilityState === "visible" && state.mode === "live" && $("#sheet").hidden && G.expiresSoon(4 * 60e3)) G.signIn(true);
+}, 60e3);
 
 // ---------- Start ----------
 
