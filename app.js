@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "4.9";
+const VERSION = "5.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -150,10 +150,29 @@ function backfillVisibility(list) {
     D.update("notes", n.id, { visibleTo: n.forPersons?.length ? [...new Set([...n.forPersons, n.by])] : [0] }).catch(() => {}));
 }
 
+/** Wer bin ich? Aus der Anmelde-Adresse (im gemeinsamen Speicher nur als Prüfsumme hinterlegt). */
+let myPerson = null;
+async function detectMe() {
+  try {
+    const email = (G.auth()?.email || "").trim().toLowerCase();
+    if (!email) return false;
+    await D.init(G.auth()?.token, false);
+    const doc = await D.get("family", "people");
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
+    const h = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+    myPerson = doc?.map?.[h] ?? null;
+    if (myPerson == null || me != null) return false;
+    me = myPerson; store.set("me", me);
+    if (shared.ready) watchShared();
+    render(); toast(`Hallo ${nameOf(me)} 👋`);
+    return true;
+  } catch (e) { console.warn("Wer bin ich:", e.message); return false; }
+}
+
 /** Beim ersten Start fragen, wer das Handy benutzt (für „von wem“ und die Eltern-Knöpfe). */
 function askWho(force = false) {
   if (me != null && !force) return;
-  const options = PERSONS.map((p, i) => i).filter(i => i > 0 && (state.mode === "demo" || canWriteFor(i)));
+  const options = PERSONS.map((p, i) => i).filter(i => i > 0 && (state.mode === "demo" || canWriteFor(i) || i === myPerson || isParentEmail()));
   openSheet(`<h2>Wer bist du?</h2><p class="muted">Damit die App weiß, von wem Zettel und Wünsche kommen.</p>
     <div class="chips">${options.map(i => `<button class="chip" data-me="${i}"><i style="background:${PERSONS[i].color}"></i>${esc(nameOf(i))}</button>`).join("")}</div>`);
 }
@@ -265,7 +284,7 @@ async function loadDataNow() {
     state.offline = false;
     state.loadedAt = Date.now();
     startShared();
-    if (me == null) setTimeout(askWho, 300);
+    if (me == null) detectMe().then(ok => { if (!ok) setTimeout(askWho, 300); });
   } catch (e) {
     if (e.message === "auth") { G.signIn(true); return; }
     if (isNetworkError(e)) { if (!useCache()) showOfflineError(); return; }
@@ -322,6 +341,8 @@ function targetsFor(persons) {
   return ids.length && ids.every(Boolean) ? ids : null;
 }
 const canWriteFor = p => !!targetsFor([p]);
+/** Eltern-Konto (laut gemeinsamem Speicher)? Dann alle Personen zur Auswahl. */
+const isParentEmail = () => myPerson != null && PARENTS.includes(myPerson);
 
 // ---------- Darstellung ----------
 
