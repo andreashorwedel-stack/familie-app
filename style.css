@@ -330,14 +330,14 @@ div.hw.done{opacity:.5}
 .tt td{white-space:normal;line-height:1.15;font-size:12px;padding:5px 2px;vertical-align:middle}
 .tt td em{display:block;font-style:normal;font-size:10px;font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tt td s{opacity:.7}
-.tt td.ch{background:color-mix(in srgb,var(--band) 22%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--band)}
-.tt td.ch em{color:var(--band)}
+.tt td.ch{background:color-mix(in srgb,#3B82F6 18%,var(--panel));box-shadow:inset 0 0 0 1.5px #3B82F6}
+.tt td.ch em{color:#3B82F6}
 .tt td.ex{box-shadow:inset 0 0 0 2px var(--exam)}
 .tt th{font-size:11px}
 .ttkey{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
 .ttkey .k{width:12px;height:12px;border-radius:3px;display:inline-block}
 .ttkey .k.x{background:color-mix(in srgb,var(--exam) 25%,var(--panel))}
-.ttkey .k.ch{background:color-mix(in srgb,var(--band) 30%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--band)}
+.ttkey .k.ch{background:color-mix(in srgb,#3B82F6 25%,var(--panel));box-shadow:inset 0 0 0 1.5px #3B82F6}
 .ttkey .k.ex{box-shadow:inset 0 0 0 2px var(--exam)}
 /* Schule: fünf Kind-Knöpfe, klappbare Bereiche */
 .kidseg{display:grid !important;grid-template-columns:repeat(5,1fr);width:100%;flex:1;padding:3px;gap:3px;border-radius:12px}
