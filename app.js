@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "5.4";
+const VERSION = "5.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1339,11 +1339,6 @@ function syncViewport() {
   if (g && short && Math.abs(short - g) > g * 0.05 && !looksWrong()) { try { localStorage.removeItem("familie.goodW"); } catch {} g = 0; }
   setViewport(isPortrait() && g > 200 && g < 700 ? g : 0);
 }
-/** Seite zeigen, sobald die Breite stimmt (spätestens nach 1,5 s, siehe index.html) */
-function revealWhenRight(tries = 0) {
-  if (!looksWrong() || tries > 20) { document.documentElement.classList.remove("wwait"); return; }
-  requestAnimationFrame(() => revealWhenRight(tries + 1));
-}
 function relayout() {
   // Viewport-Angabe neu einsetzen zwingt Chrome, die Breite neu zu berechnen
   const old = document.querySelector('meta[name="viewport"]');
@@ -1373,13 +1368,11 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   window.vlog?.("Zurück");
-  revealWhenRight();
-  setTimeout(() => document.documentElement.classList.remove("wwait"), 1500);
+  if (window.wguard) window.wguard(); else document.documentElement.classList.remove("wwait");
   setTimeout(checkWidth, 150); setTimeout(checkWidth, 1200);
 });
 window.visualViewport?.addEventListener("resize", () => setTimeout(checkWidth, 300));
 setTimeout(checkWidth, 600);
-revealWhenRight();
 setTimeout(syncViewport, 1500);
 window.addEventListener("orientationchange", () => setTimeout(syncViewport, 200));
 setInterval(() => { if (document.visibilityState === "visible") checkWidth(); }, 5000);
@@ -1651,7 +1644,7 @@ function showAccount() {
     </div>
     <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
     <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")} · gut ${goodWidth()}</p>
-    ${(() => { try { const x = localStorage.getItem("familie.vlog"); return x ? `<p class="muted small diag">Breite beim Öffnen: ${esc(x)}</p>` : ""; } catch { return ""; } })()}
+    ${(() => { try { return ["familie.vlogReload", "familie.vlog", "familie.vlog2"].map(k => localStorage.getItem(k)).filter(Boolean).map(x => `<p class="muted small diag">Breite beim Öffnen: ${esc(x)}</p>`).join(""); } catch { return ""; } })()}
     ${(() => { try { const x = localStorage.getItem("familie.lastWide"); return x ? `<p class="muted small diag">Zuletzt korrigiert: ${esc(x)}</p>` : ""; } catch { return ""; } })()}`);
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };

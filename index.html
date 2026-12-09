@@ -18,14 +18,41 @@
     var vg = +localStorage.getItem("familie.goodW") || 0, vm = document.querySelector('meta[name="viewport"]');
     var vp = screen.orientation ? screen.orientation.type.indexOf("portrait") === 0 : innerHeight > innerWidth;
     if (vp && vg > 200 && vg < 700) vm.content = vm.content.replace("width=device-width", "width=" + vg);
-    document.documentElement.classList.add("wwait");
-    setTimeout(function () { document.documentElement.classList.remove("wwait"); }, 1500);
+    // Chrome legt die Seite manchmal mit 980 px an (wie ohne Viewport-Angabe) und bleibt so hängen.
+    // Darum: unsichtbar lassen, bis die Breite stimmt; hängt es nach 0,35 s noch, sofort neu laden (höchstens 3× pro Minute).
+    window.wbad = function () {
+      var p = screen.orientation ? screen.orientation.type.indexOf("portrait") === 0 : innerHeight > innerWidth, g = 0;
+      try { g = +localStorage.getItem("familie.goodW") || 0; } catch (e) {}
+      g = g || Math.min(screen.width, screen.height);
+      return p && document.documentElement.clientWidth > g * 1.2;
+    };
+    window.wguard = function () {
+      var d = document.documentElement, t0 = Date.now();
+      d.classList.add("wwait");
+      (function tick() {
+        if (!wbad()) { d.classList.remove("wwait"); return; }
+        if (Date.now() - t0 > 350) {
+          var st = { n: 0, at: 0 };
+          try { st = JSON.parse(sessionStorage.getItem("familie.widthReloads")) || st; } catch (e) {}
+          if (Date.now() - st.at > 60000) st = { n: 0, at: Date.now() };
+          if (st.n < 3) {
+            st.n++; try { sessionStorage.setItem("familie.widthReloads", JSON.stringify(st)); } catch (e) {}
+            try { localStorage.setItem("familie.vlogReload", new Date().toLocaleTimeString("de-DE") + " neu geladen: " + innerWidth + "/" + d.clientWidth); } catch (e) {}
+            location.reload(); return;
+          }
+          d.classList.remove("wwait"); return; // aufgeben – die App korrigiert dann selbst weiter
+        }
+        setTimeout(tick, 50);
+      })();
+    };
+    wguard();
+    setTimeout(function () { document.documentElement.classList.remove("wwait"); }, 5000); // Sicherheitsnetz
     // Protokoll der ersten Sekunden (für die Fehlersuche, unter „?“ zu sehen)
     window.vlog = function (why) {
       var t0 = Date.now(), out = ["0s " + innerWidth + "/" + document.documentElement.clientWidth], n = 0, iv = setInterval(function () {
         var v = window.visualViewport, d = document.documentElement;
         out.push(((Date.now() - t0) / 1000).toFixed(1) + "s " + innerWidth + "/" + d.clientWidth + (v ? " z" + v.scale.toFixed(2) : "") + (d.classList.contains("wwait") ? " ·" : ""));
-        if (++n >= 25) { clearInterval(iv); try { localStorage.setItem("familie.vlog", why + " " + new Date().toLocaleTimeString("de-DE") + ": " + out.join(", ")); } catch (e) {} }
+        if (++n >= 25) { clearInterval(iv); try { localStorage.setItem("familie.vlog2", localStorage.getItem("familie.vlog") || ""); localStorage.setItem("familie.vlog", why + " " + new Date().toLocaleTimeString("de-DE") + ": " + out.join(", ")); } catch (e) {} }
       }, 120);
     };
     vlog("Start");
