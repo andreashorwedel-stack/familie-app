@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "5.3";
+const VERSION = "5.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1366,7 +1366,17 @@ function checkWidth() {
   }, 700);
 }
 for (const ev of ["pageshow", "orientationchange", "resize", "focus"]) window.addEventListener(ev, () => setTimeout(checkWidth, 300));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(checkWidth, 150); setTimeout(checkWidth, 1200); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    // Beim Zurückholen springt Chrome manchmal in der Breite: Seite erst zeigen, wenn sie passt
+    document.documentElement.classList.add("wwait");
+    return;
+  }
+  window.vlog?.("Zurück");
+  revealWhenRight();
+  setTimeout(() => document.documentElement.classList.remove("wwait"), 1500);
+  setTimeout(checkWidth, 150); setTimeout(checkWidth, 1200);
+});
 window.visualViewport?.addEventListener("resize", () => setTimeout(checkWidth, 300));
 setTimeout(checkWidth, 600);
 revealWhenRight();
@@ -1641,6 +1651,7 @@ function showAccount() {
     </div>
     <p class="muted small">Familienkalender · Handy-App ${VERSION}</p>
     <p class="muted small diag">Anzeige: ${Object.entries(viewportInfo()).map(([k, v]) => `${k} ${v}`).join(" · ")} · gut ${goodWidth()}</p>
+    ${(() => { try { const x = localStorage.getItem("familie.vlog"); return x ? `<p class="muted small diag">Breite beim Öffnen: ${esc(x)}</p>` : ""; } catch { return ""; } })()}
     ${(() => { try { const x = localStorage.getItem("familie.lastWide"); return x ? `<p class="muted small diag">Zuletzt korrigiert: ${esc(x)}</p>` : ""; } catch { return ""; } })()}`);
   const so = $("#signout");
   if (so) so.onclick = () => { G.signOut(); for (const k in names) delete names[k]; store.set("names", {}); state.mode = "signin"; state.cals = { family: [], extra: {} }; closeSheet(); render(); };

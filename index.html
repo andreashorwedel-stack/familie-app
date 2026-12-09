@@ -20,6 +20,15 @@
     if (vp && vg > 200 && vg < 700) vm.content = vm.content.replace("width=device-width", "width=" + vg);
     document.documentElement.classList.add("wwait");
     setTimeout(function () { document.documentElement.classList.remove("wwait"); }, 1500);
+    // Protokoll der ersten Sekunden (für die Fehlersuche, unter „?“ zu sehen)
+    window.vlog = function (why) {
+      var t0 = Date.now(), out = ["0s " + innerWidth + "/" + document.documentElement.clientWidth], n = 0, iv = setInterval(function () {
+        var v = window.visualViewport, d = document.documentElement;
+        out.push(((Date.now() - t0) / 1000).toFixed(1) + "s " + innerWidth + "/" + d.clientWidth + (v ? " z" + v.scale.toFixed(2) : "") + (d.classList.contains("wwait") ? " ·" : ""));
+        if (++n >= 25) { clearInterval(iv); try { localStorage.setItem("familie.vlog", why + " " + new Date().toLocaleTimeString("de-DE") + ": " + out.join(", ")); } catch (e) {} }
+      }, 120);
+    };
+    vlog("Start");
   } catch (e) {}
   // Farbschema sofort setzen (kein Aufblitzen beim Start)
   try {
