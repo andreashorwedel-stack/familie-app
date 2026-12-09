@@ -4,7 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "5.1";
+const VERSION = "5.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1326,6 +1326,24 @@ function rememberGood() {
   const w = document.documentElement.clientWidth;
   if (w > 200 && w < 700) try { localStorage.setItem("familie.goodW", w); } catch {}
 }
+/** Viewport: hochkant mit der gemerkten Breite, quer wie vom Gerät vorgegeben */
+function setViewport(w) {
+  const m = document.querySelector('meta[name="viewport"]');
+  const c = m.content.replace(/width=(device-width|\d+)/, "width=" + (w || "device-width"));
+  if (c !== m.content) m.content = c;
+}
+function syncViewport() {
+  let g = 0; try { g = +localStorage.getItem("familie.goodW") || 0; } catch {}
+  const short = Math.min(screen.width, screen.height);
+  // Anzeigegröße am Handy geändert? Dann wieder dem Gerät folgen und neu merken
+  if (g && short && Math.abs(short - g) > g * 0.05 && !looksWrong()) { try { localStorage.removeItem("familie.goodW"); } catch {} g = 0; }
+  setViewport(isPortrait() && g > 200 && g < 700 ? g : 0);
+}
+/** Seite zeigen, sobald die Breite stimmt (spätestens nach 1,5 s, siehe index.html) */
+function revealWhenRight(tries = 0) {
+  if (!looksWrong() || tries > 20) { document.documentElement.classList.remove("wwait"); return; }
+  requestAnimationFrame(() => revealWhenRight(tries + 1));
+}
 function relayout() {
   // Viewport-Angabe neu einsetzen zwingt Chrome, die Breite neu zu berechnen
   const old = document.querySelector('meta[name="viewport"]');
@@ -1351,6 +1369,9 @@ for (const ev of ["pageshow", "orientationchange", "resize", "focus"]) window.ad
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(checkWidth, 150); setTimeout(checkWidth, 1200); } });
 window.visualViewport?.addEventListener("resize", () => setTimeout(checkWidth, 300));
 setTimeout(checkWidth, 600);
+revealWhenRight();
+setTimeout(syncViewport, 1500);
+window.addEventListener("orientationchange", () => setTimeout(syncViewport, 200));
 setInterval(() => { if (document.visibilityState === "visible") checkWidth(); }, 5000);
 
 let lastLandscape = innerWidth > innerHeight;

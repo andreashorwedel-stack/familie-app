@@ -12,6 +12,15 @@
 <meta name="apple-mobile-web-app-title" content="Familie">
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>
+  // Breite sofort richtig setzen: zuletzt gemessene Hochkant-Breite verwenden, damit Chrome beim Start
+  // nicht erst zu breit (verkleinert) anlegt und dann springt. Bis die Breite stimmt, bleibt die Seite unsichtbar.
+  try {
+    var vg = +localStorage.getItem("familie.goodW") || 0, vm = document.querySelector('meta[name="viewport"]');
+    var vp = screen.orientation ? screen.orientation.type.indexOf("portrait") === 0 : innerHeight > innerWidth;
+    if (vp && vg > 200 && vg < 700) vm.content = vm.content.replace("width=device-width", "width=" + vg);
+    document.documentElement.classList.add("wwait");
+    setTimeout(function () { document.documentElement.classList.remove("wwait"); }, 1500);
+  } catch (e) {}
   // Farbschema sofort setzen (kein Aufblitzen beim Start)
   try {
     var r = document.documentElement, d = JSON.parse(localStorage.getItem("familie.design") || '"aktuell"');
