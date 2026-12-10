@@ -12,6 +12,12 @@
 <meta name="apple-mobile-web-app-title" content="Familie">
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>
+  // Im versteckten Anmelde-Rahmen (Erneuerung im Hintergrund): Ergebnis an die App melden, sonst nichts laden
+  if (window.top !== window && /access_token|error=/.test(location.hash)) {
+    window.__authFrame = true;
+    try { parent.postMessage({ oauthHash: location.hash }, location.origin); } catch (e) {}
+    try { window.stop(); } catch (e) {}
+  }
   // Breite sofort richtig setzen: zuletzt gemessene Hochkant-Breite verwenden, damit Chrome beim Start
   // nicht erst zu breit (verkleinert) anlegt und dann springt. Bis die Breite stimmt, bleibt die Seite unsichtbar.
   try {

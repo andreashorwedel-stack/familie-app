@@ -4,7 +4,10 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 
-const VERSION = "5.5";
+// Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
+if (window.__authFrame) throw new Error("Anmelde-Rahmen");
+
+const VERSION = "5.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1811,6 +1814,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
 const tabParam = new URLSearchParams(location.search).get("tab");
 if (tabParam && ["kalender", "schule", "essen", "pinnwand"].includes(tabParam)) { state.tab = tabParam; history.replaceState(null, "", location.pathname); }
+// Anmeldung im Hintergrund erneuert: weitermachen wie nach der Rückkehr von Google
+G.setOnRenewed(() => {
+  if (store.get("pendingMeal", null)) closeSheet();
+  if (state.mode !== "live") { state.mode = "live"; if (!useCache(false)) { state.mode = "loading"; render(); } }
+  loadData();
+});
 const redirectError = G.handleRedirect();
 if (!G.configured()) {
   state.mode = "demo"; loadData();
@@ -1820,6 +1829,7 @@ if (!G.configured()) {
   if (!useCache(false)) { state.mode = "loading"; render(); }  // sofort den letzten Stand zeigen …
   loadData();                                            // … und im Hintergrund aktualisieren
 } else if (G.wasSignedIn() && !redirectError) {
+  useCache(false);   // gleich den letzten Stand zeigen, Anmeldung läuft im Hintergrund
   G.signIn(true);
 } else {
   state.mode = "signin"; render();

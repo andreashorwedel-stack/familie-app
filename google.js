@@ -30,15 +30,52 @@ export const wasSignedIn = () => !!load();
 /** Läuft die Anmeldung in den nächsten ms Millisekunden ab? (Google-Zugang gilt nur 1 Stunde) */
 export const expiresSoon = (ms) => { const a = load(); return !a || !a.token || a.exp - Date.now() < ms; };
 
-/** Zur Google-Anmeldung. silent=true versucht es ohne Rückfrage (klappt, wenn man bei Google noch angemeldet ist). */
-export function signIn(silent = false) {
+function authUrl(silent) {
   const a = load();
   const p = new URLSearchParams({
     client_id: CLIENT_ID, redirect_uri: redirectUri(), response_type: "token", scope: SCOPES,
     include_granted_scopes: "true", prompt: silent ? "none" : "select_account",
   });
   if (a && a.email) p.set("login_hint", a.email);
-  location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + p);
+  return "https://accounts.google.com/o/oauth2/v2/auth?" + p;
+}
+
+/** Wird aufgerufen, wenn die Anmeldung im Hintergrund erneuert wurde (dann Daten neu laden). */
+export let onRenewed = () => {};
+export function setOnRenewed(fn) { onRenewed = fn; }
+
+let renewing = null;
+/** Anmeldung unsichtbar in einem versteckten Rahmen erneuern – ohne die Seite zu verlassen. true = geklappt. */
+export function renewInBackground(timeout = 6000) {
+  if (renewing) return renewing;
+  renewing = new Promise(res => {
+    const f = document.createElement("iframe");
+    f.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+    f.setAttribute("aria-hidden", "true");
+    const done = ok => { clearTimeout(t); removeEventListener("message", on); f.remove(); renewing = null; res(ok); };
+    const on = e => {
+      if (e.origin !== location.origin || !e.data || typeof e.data.oauthHash !== "string") return;
+      const p = new URLSearchParams(e.data.oauthHash.slice(1));
+      if (!p.get("access_token")) return done(false);
+      const prev = load() || {};
+      save({ token: p.get("access_token"), exp: Date.now() + (Number(p.get("expires_in")) - 60) * 1000, email: prev.email || null });
+      done(true);
+    };
+    addEventListener("message", on);
+    const t = setTimeout(() => done(false), timeout);
+    f.src = authUrl(true);
+    document.body.appendChild(f);
+  });
+  return renewing;
+}
+
+/**
+ * Zur Google-Anmeldung. silent=true versucht es ohne Rückfrage: erst unsichtbar im Hintergrund,
+ * und nur wenn das nicht klappt per Weiterleitung (die Seite verlässt dann kurz die App).
+ */
+export function signIn(silent = false) {
+  if (!silent) { location.assign(authUrl(false)); return; }
+  renewInBackground().then(ok => ok ? onRenewed() : location.assign(authUrl(true)));
 }
 
 export function signOut() { save(null); }
