@@ -7,7 +7,7 @@ import * as D from "./data.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "5.6";
+const VERSION = "5.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1424,7 +1424,7 @@ function showEvent(key) {
     ${e.kind !== "normal" ? `<p class="tag ${e.kind}">${e.kind === "exam" ? "Klassenarbeit" : "HÜ"}</p>` : ""}
     ${e.driver ? `<p><span class="car">🚗 ${esc(e.driver)}</span></p>` : ""}
     ${e.pending ? `<p class="muted">⏳ Noch nicht hochgeladen – passiert automatisch, sobald Internet da ist.</p>` : ""}
-    ${e.location ? `<p>📍 ${esc(e.location)}</p>` : ""}
+    ${e.location ? `<p>📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a></p>` : ""}
     ${desc ? `<p class="muted pre">${esc(desc.slice(0, 400))}</p>` : ""}
     <div class="actions">
       ${canDelete ? `<button class="danger" id="del">Löschen</button>` : ""}
@@ -1518,6 +1518,8 @@ function showAdd(date = new Date(), edit = null) {
     ${edit?.recurring ? `<p class="muted small">Wiederkehrender Termin: Die Änderung gilt nur für diesen einen Termin.</p>` : ""}
     <label for="f-title">Was?</label>
     <input id="f-title" type="text" placeholder="z.B. Zahnarzt" autocomplete="off" enterkeyhint="done" value="${esc(editTitle)}">
+    <label for="f-loc">Wo? <span class="muted small">(freiwillig)</span></label>
+    <input id="f-loc" type="text" placeholder="z.B. Praxis Dr. Müller, Hauptstraße 5" autocomplete="off" enterkeyhint="done" value="${esc(edit?.location || "")}">
     <label>Für wen?</label>
     <div class="chips" id="f-persons">${PERSONS.map((p, i) => {
       const ok = canWriteFor(i) || (i >= 5 && i <= 6 && targetsFor([5, 6]));
@@ -1558,6 +1560,8 @@ function showAdd(date = new Date(), edit = null) {
     if (school === "homework" && !/\bHÜ\b/.test(title)) title += " HÜ";
     const date = $("#f-date").value, allDay = $("#f-allday").checked, time = `${$("#f-hh").value}:${$("#f-mm").value}`, dur = +$("#f-dur").value, rep = edit ? "" : $("#f-rep").value;
     const body = { summary: title };
+    const place = $("#f-loc").value.trim();
+    if (place || edit) body.location = place;
     // Beschreibung: bisherigen Text behalten, nur die Fahrdienst-Zeile ersetzen
     const baseDesc = (edit?.description || "").replace(/(?:🚗|Fahrdienst\s*:)\s*[\p{L}]+/u, "").trim();
     const desc = [baseDesc, driver ? "🚗 " + driver : ""].filter(Boolean).join("\n");
@@ -1577,7 +1581,7 @@ function showAdd(date = new Date(), edit = null) {
         if (state.mode === "demo") {
           const s = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
           state.events = processEvents(state.events.filter(x => x !== edit).map(x => ({ ...x })).concat([...sel].map(p => ({
-            id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, start: s,
+            id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, location: body.location, start: s,
             end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }))));
         } else {
           if (!navigator.onLine) throw new Error("Ändern geht nur mit Internet");
@@ -1597,13 +1601,13 @@ function showAdd(date = new Date(), edit = null) {
     try {
       if (state.mode === "demo") {
         const s = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
-        const raw = [...sel].map(p => ({ id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, start: s, end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }));
+        const raw = [...sel].map(p => ({ id: "n" + Date.now() + p, calId: "demo", title: body.summary, description: body.description, location: body.location, start: s, end: allDay ? addDays(s, 1) : new Date(+s + dur * 60e3), allDay, persons: [p] }));
         state.events = processEvents([...state.events.map(e => ({ ...e })), ...raw]);
       } else {
         const s0 = allDay ? new Date(date + "T00:00:00") : new Date(`${date}T${time}:00`);
         const queue = () => {
           const pid = "p" + Date.now();
-          const preview = { id: pid, calId: "pending", title: body.summary, description: body.description, start: +s0,
+          const preview = { id: pid, calId: "pending", title: body.summary, description: body.description, location: body.location, start: +s0,
             end: allDay ? +addDays(s0, 1) : +s0 + dur * 60e3, allDay, persons: [...sel] };
           outbox.push({ pid, targets: [...targets], body, preview });
           store.set("outbox", outbox);
