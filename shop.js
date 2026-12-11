@@ -1,5 +1,8 @@
 // REWE-Einkaufsliste: Produkte antippen, gemeinsame Auswahl, Liste als Text kopieren.
 // Produkte liegen im gemeinsamen Speicher (shop/products), die Auswahl in shop/list.
+// „Ab in den Warenkorb“ setzt shop/list.warenkorb = {status: "angefordert", am}; Claude legt die Artikel
+// dann am Laptop in den REWE-Warenkorb (bestellt wird nie automatisch) und meldet den Stand zurück:
+// status "laeuft" | "fertig" (ok, gesamt, fehlt[]) | "fehler" (meldung). Jede Änderung der Liste zieht die Anforderung zurück.
 import * as D from "./data.js";
 
 const CATS = ["Obst", "Gemüse & Salat", "Milch, Käse & Eier", "Fleisch, Wurst & Fisch", "Brot & Backwaren", "Süßes & Snacks",
@@ -11,6 +14,16 @@ const eur = n => n == null ? "" : n.toFixed(2).replace(".", ",") + " €";
 const norm = s => s.toLowerCase().replace(/[^a-z0-9äöüß ]/g, " ");
 
 let products = [], meta = {}, sel = {}, filter = "oft", cat = "", q = "", saveT = null, status = "", root = null, confirmClear = false;
+let wk = null; // Stand des REWE-Warenkorbs (shop/list.warenkorb)
+
+function wkText() {
+  if (!wk) return "";
+  if (wk.status === "angefordert") return "🛒 Warenkorb angefordert – Claude Bescheid sagen";
+  if (wk.status === "laeuft") return "🛒 Warenkorb wird befüllt …";
+  if (wk.status === "fertig") return `🛒 Im REWE-Warenkorb: ${wk.ok ?? "?"} von ${wk.gesamt ?? "?"}${wk.fehlt?.length ? ` · ${wk.fehlt.length} fehlen` : ""}`;
+  if (wk.status === "fehler") return "🛒 Warenkorb: " + (wk.meldung || "Fehler");
+  return "";
+}
 
 /** Gilt das Angebot noch? („07.12.–13.12.2026“ → bis einschließlich 13.12.2026) */
 function offer(p) {
@@ -50,7 +63,8 @@ function totals() {
 
 function drawBar() {
   const { arts, stk } = totals();
-  root.querySelector(".sh-bar").innerHTML = `<div><b>${arts} Artikel · ${stk} Stück</b><small>${esc(status)}</small></div>
+  const info = [status, wkText()].filter(Boolean).join(" · ");
+  root.querySelector(".sh-bar").innerHTML = `<div><b>${arts} Artikel · ${stk} Stück</b><small>${esc(info)}</small></div>
     <button class="mini" id="sh-clear" ${arts ? "" : "disabled"}>${confirmClear ? "Wirklich?" : "Leeren"}</button>
     <button class="primary" id="sh-show" ${arts ? "" : "disabled"}>Liste ansehen</button>`;
   const c = root.querySelector('[data-cat="*"]'); if (c) c.textContent = `Ausgewählt (${arts})`;
@@ -103,6 +117,7 @@ function setQty(i, n) {
 }
 
 function save() {
+  wk = null; // Liste geändert → eine Warenkorb-Anforderung gilt nicht mehr (set() überschreibt sie)
   status = "wird gespeichert …"; drawBar();
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
@@ -124,9 +139,33 @@ function showList() {
   box.innerHTML = `<div class="sh-modal-in"><h2>Einkaufsliste</h2>
     <ul>${names.map(n => `<li><b>${sel[n]}×</b> ${esc(n)}</li>`).join("")}</ul>
     <p class="muted small">ca. ${eur(sum)} (nach zuletzt bezahlten Preisen bzw. Angeboten)</p>
-    <div class="actions"><button id="sh-copy">Als Text kopieren</button><button class="primary" data-x>Schließen</button></div></div>`;
+    <div class="sh-wk"></div>
+    <div class="actions"><button id="sh-copy">Als Text kopieren</button><button class="primary" id="sh-cart">Ab in den Warenkorb</button><button data-x>Schließen</button></div></div>`;
+  const drawWk = () => {
+    const el = box.querySelector(".sh-wk"); if (!el) return;
+    const fehlt = wk?.status === "fertig" && wk.fehlt?.length
+      ? `<p class="small">Nicht in den Warenkorb gelegt:</p><ul>${wk.fehlt.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : "";
+    const hinweis = wk?.status === "angefordert"
+      ? `<p class="muted small">Jetzt Claude Bescheid sagen: „Warenkorb befüllen“ (Laptop an, Claude-App offen). Bestellen tust du danach selbst in der REWE-App.</p>` : "";
+    el.innerHTML = wk ? `<p><b>${esc(wkText())}</b></p>${hinweis}${fehlt}` : "";
+  };
+  drawWk();
+  // Stand frisch laden (Claude meldet den Fortschritt in shop/list.warenkorb), Auswahl bleibt unberührt
+  // (nicht, solange eine eigene Änderung noch gespeichert wird – dann wäre der geladene Stand veraltet)
+  D.get("shop", "list").then(li => { if (status !== "wird gespeichert …") { wk = li?.warenkorb || null; drawWk(); drawBar(); } }).catch(() => {});
   box.onclick = async e => {
     if (e.target === box || e.target.closest("[data-x]")) return box.remove();
+    const cartBtn = e.target.closest("#sh-cart");
+    if (cartBtn) {
+      cartBtn.disabled = true; cartBtn.textContent = "wird angefordert …";
+      clearTimeout(saveT); // ausstehendes Speichern nicht nachträglich die Anforderung überschreiben lassen
+      const req = { status: "angefordert", am: Date.now() };
+      try {
+        await D.set("shop", "list", { items: sel, warenkorb: req });
+        wk = req; status = "gespeichert ✓"; cartBtn.textContent = "Angefordert ✓";
+      } catch (err) { cartBtn.disabled = false; cartBtn.textContent = "Ging nicht: " + err.message; }
+      drawWk(); drawBar(); return;
+    }
     if (e.target.closest("#sh-copy")) {
       try { await navigator.clipboard.writeText(text); e.target.textContent = "Kopiert ✓"; }
       catch { e.target.textContent = "Ging nicht"; }
@@ -180,6 +219,7 @@ export async function openShop() {
     meta = pr || {};
     drawStand();
     sel = li?.items || {};
+    wk = li?.warenkorb || null;
     // Auswahl ohne passendes Produkt (z. B. umbenannt) verwerfen
     for (const k of Object.keys(sel)) if (!products.some(p => p.name === k) || !(sel[k] > 0)) delete sel[k];
     if (!products.length) throw new Error("Keine Produkte im gemeinsamen Speicher.");
