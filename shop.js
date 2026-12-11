@@ -10,7 +10,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const eur = n => n == null ? "" : n.toFixed(2).replace(".", ",") + " €";
 const norm = s => s.toLowerCase().replace(/[^a-z0-9äöüß ]/g, " ");
 
-let products = [], sel = {}, filter = "oft", cat = "", q = "", saveT = null, status = "", root = null, confirmClear = false;
+let products = [], meta = {}, sel = {}, filter = "oft", cat = "", q = "", saveT = null, status = "", root = null, confirmClear = false;
 
 /** Gilt das Angebot noch? („07.12.–13.12.2026“ → bis einschließlich 13.12.2026) */
 function offer(p) {
@@ -70,6 +70,22 @@ function drawHead() {
     `<button data-f="${k}" aria-pressed="${filter === k && !q}">${l} <small>${count(k)}</small></button>`).join("");
   root.querySelector(".sh-cats").innerHTML = [["", "Alle"], ["*", `Ausgewählt (${totals().arts})`], ...cats.map(c => [c, c])]
     .map(([k, l]) => `<button data-cat="${esc(k)}" aria-pressed="${cat === k}">${esc(l)}</button>`).join("");
+}
+
+/** Oben rechts klein: wann die Angebote zuletzt abgeglichen wurden und bis wann sie gelten */
+function drawStand() {
+  const el = root.querySelector(".sh-stand"); if (!el) return;
+  const wd = d => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+  const st = meta.angeboteStand ? new Date(meta.angeboteStand) : null;
+  const m = String(meta.angeboteGueltig || "").match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$/);
+  const bis = m ? new Date(+m[3], +m[2] - 1, +m[1], 23, 59) : null;
+  const old = bis && bis < new Date();
+  el.classList.toggle("old", !!old);
+  el.innerHTML = st
+    ? `Angebote aktualisiert ${wd(st)} ${st.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}<br>`
+      + (old ? "⚠️ abgelaufen – noch nicht neu abgeglichen" : bis ? `gültig bis ${wd(bis)}` : "")
+    : "Angebote: noch kein Stand";
+  if (meta.produkteStand) el.title = "Bestellungen bis " + new Date(meta.produkteStand).toLocaleDateString("de-DE");
 }
 
 function redrawTile(i) {
@@ -146,7 +162,7 @@ export async function openShop() {
   root = document.createElement("div");
   root.className = "shop";
   root.innerHTML = `<div class="sh-scroll">
-      <div class="sh-head"><h2>🛒 Einkaufsliste <small>Test</small></h2><button class="hbtn" id="sh-close" aria-label="Schließen">✕</button></div>
+      <div class="sh-head"><h2>🛒 Einkauf</h2><span class="sh-stand"></span><button class="hbtn" id="sh-close" aria-label="Schließen">✕</button></div>
       <input id="sh-q" type="search" placeholder="Suchen (alle Artikel) …" autocomplete="off" enterkeyhint="search">
       <div class="sh-filters"></div><div class="sh-cats"></div>
       <div class="sh-grid"><p class="muted center">Lade Produkte …</p></div>
@@ -161,6 +177,8 @@ export async function openShop() {
   try {
     const [pr, li] = await Promise.all([D.get("shop", "products"), D.get("shop", "list").catch(() => null)]);
     products = pr?.list || [];
+    meta = pr || {};
+    drawStand();
     sel = li?.items || {};
     // Auswahl ohne passendes Produkt (z. B. umbenannt) verwerfen
     for (const k of Object.keys(sel)) if (!products.some(p => p.name === k) || !(sel[k] > 0)) delete sel[k];
