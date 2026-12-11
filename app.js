@@ -3,11 +3,12 @@ import * as G from "./google.js";
 import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays } from "./rules.js";
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
+import { openShop } from "./shop.js";
 
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "5.7";
+const VERSION = "5.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -905,6 +906,9 @@ function viewMeals() {
   const nextMonday = addDays(mondayOf(today), 7);
   const live = state.mode !== "demo";
   let html = "";
+  // REWE-Einkaufsliste: erst einmal nur zum Testen für Andreas (und im Demo-Modus)
+  if (myPerson === 1 || state.mode === "demo")
+    html += `<button class="card shopcard" id="openshop"><span style="font-size:28px">🛒</span><span><b>Einkaufsliste REWE</b><br><small class="muted">Test · Produkte antippen, Liste teilen</small></span></button>`;
   if (live && !state.cals.extra.meal) {
     html += `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und gib ihn der Familie frei (Eltern: Änderungen vornehmen, Kinder: ansehen). Dann erscheint der Plan hier und auf dem Monitor.</p></div>`;
   } else {
@@ -1715,6 +1719,7 @@ document.addEventListener("click", e => {
   if (mealBtn) { editMeal(mealBtn.dataset.meal); return; }
   if (t.closest("#addwish")) { addWishSheet(); return; }
   if (t.closest("#adddish")) { addDishSheet(); return; }
+  if (t.closest("#openshop")) { openShop(); return; }
   if (t.closest("#dishall")) { state.dishAll = true; render(); return; }
   const dc = t.closest("[data-dishcat]");
   if (dc) { state.dishCat = dc.dataset.dishcat; render(); return; }
