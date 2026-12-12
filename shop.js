@@ -72,9 +72,18 @@ function drawBar() {
 
 function drawGrid() {
   const list = visible();
-  root.querySelector(".sh-grid").innerHTML = list.length
-    ? list.map(p => tile(p, products.indexOf(p))).join("")
-    : `<p class="muted center">Nichts gefunden.</p>`;
+  // Nach Kategorien gruppiert (Reihenfolge wie CATS, Unbekanntes am Ende); innerhalb bleibt die Reihenfolge
+  // (Häufigkeit). Ist nur eine Kategorie gewählt, entfällt die Überschrift.
+  const rang = p => { const r = CATS.indexOf(p.kategorie); return r < 0 ? CATS.length : r; };
+  const sortiert = [...list].sort((a, b) => rang(a) - rang(b));
+  const mitKopf = cat === "" || cat === "*";
+  let letzte = null, html = "";
+  for (const p of sortiert) {
+    const k = p.kategorie || "Sonstiges";
+    if (mitKopf && k !== letzte) { html += `<h3 class="sh-cat-h">${esc(k)}</h3>`; letzte = k; }
+    html += tile(p, products.indexOf(p));
+  }
+  root.querySelector(".sh-grid").innerHTML = list.length ? html : `<p class="muted center">Nichts gefunden.</p>`;
 }
 
 function drawHead() {
@@ -105,7 +114,7 @@ function drawStand() {
 function redrawTile(i) {
   const el = root.querySelector(`.sh-tile[data-i="${i}"]`);
   if (!el) return;
-  if (cat === "*" && !sel[products[i].name]) { el.remove(); return; }
+  if (cat === "*" && !sel[products[i].name]) { drawGrid(); return; } // neu zeichnen, damit keine leere Überschrift bleibt
   el.outerHTML = tile(products[i], i);
 }
 
