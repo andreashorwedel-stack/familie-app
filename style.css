@@ -173,11 +173,20 @@ main{grid-template-columns:minmax(0,1fr)}
 .toolbar .seg button{padding:6px 9px;font-size:13px;border-radius:8px}
 .toolbar .nav{display:flex;align-items:center;flex:1;min-width:0;justify-content:center}
 .toolbar .nav button{border:0;background:none;font-size:22px;line-height:1;padding:4px 8px;color:var(--ink)}
-.toolbar .nav .ttl{font-size:15px;font-weight:700;white-space:nowrap;flex:none;padding:4px 2px}
+.toolbar .nav .ttl{font-size:15px;font-weight:700;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px 2px}
 .toolbar .nav button[data-nav]{padding:4px 6px}
 .who{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--line);background:var(--panel);border-radius:20px;padding:5px 10px;font-size:13px;font-weight:600;max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who i{width:9px;height:9px;border-radius:50%;flex:none}
 main{padding-top:2px}
+/* Schmale Handys (iPhone, breitere Systemschrift): Werkzeugzeile enger, damit nichts übereinanderliegt */
+@media (max-width: 430px) {
+  .toolbar{gap:4px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+  .toolbar .seg button{padding:6px 7px;font-size:12.5px}
+  .toolbar .nav button{padding:4px 4px}
+  .toolbar .nav button[data-nav]{padding:4px 3px}
+  .toolbar .nav .ttl{font-size:14px}
+  .who{padding:5px 8px;font-size:12.5px;max-width:92px}
+}
 /* Quer: Kopfzeile und Werkzeugzeile teilen sich eine Zeile */
 @media (orientation: landscape) and (max-height: 520px) {
   body{display:flex;flex-wrap:wrap;align-items:center}

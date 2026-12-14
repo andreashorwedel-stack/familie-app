@@ -23,6 +23,8 @@
   try {
     var vg = +localStorage.getItem("familie.goodW") || 0, vm = document.querySelector('meta[name="viewport"]');
     var vp = screen.orientation ? screen.orientation.type.indexOf("portrait") === 0 : innerHeight > innerWidth;
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios) { vg = 0; try { localStorage.removeItem("familie.goodW"); } catch (e) {} }
     if (vp && vg > 200 && vg < 700) vm.content = vm.content.replace("width=device-width", "width=" + vg);
     // Chrome legt die Seite manchmal mit 980 px an (wie ohne Viewport-Angabe) und bleibt so hängen.
     // Darum: unsichtbar lassen, bis die Breite stimmt; hängt es nach 0,35 s noch, sofort neu laden (höchstens 3× pro Minute).
@@ -30,7 +32,7 @@
       var p = screen.orientation ? screen.orientation.type.indexOf("portrait") === 0 : innerHeight > innerWidth, g = 0;
       try { g = +localStorage.getItem("familie.goodW") || 0; } catch (e) {}
       g = g || Math.min(screen.width, screen.height);
-      return p && document.documentElement.clientWidth > g * 1.2;
+      return !ios && p && document.documentElement.clientWidth > g * 1.2;
     };
     window.wguard = function () {
       var d = document.documentElement, t0 = Date.now();

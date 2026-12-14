@@ -8,7 +8,7 @@ import { openShop } from "./shop.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.0";
+const VERSION = "6.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -368,8 +368,10 @@ function eventRow(e, day, now = null) {
   </button>`;
 }
 
+/** Kalender ohne HÜs und Klassenarbeiten – die stehen nur unter „Schule“. */
+const calEvents = () => state.events.filter(e => e.kind === "normal");
 function filtered() {
-  return state.filter == null ? state.events : state.events.filter(e => e.persons.some(p => p === 0 || state.filter.includes(p)));
+  return state.filter == null ? calEvents() : calEvents().filter(e => e.persons.some(p => p === 0 || state.filter.includes(p)));
 }
 
 function viewCalendar() {
@@ -421,7 +423,9 @@ function toolbar() {
   let title = "";
   if (state.calView === "woche") {
     const a = state.anchor, e = addDays(a, 6);
-    title = +a === +startOfDay(new Date()) ? "Nächste 7 Tage" : `${a.getDate()}.${a.getMonth() + 1}. – ${e.getDate()}.${e.getMonth() + 1}.`;
+    // kurz halten, damit die Zeile auch auf schmalen Handys (iPhone) passt
+    title = +a === +startOfDay(new Date()) ? "ab heute"
+      : a.getMonth() === e.getMonth() ? `${a.getDate()}.–${e.getDate()}.${e.getMonth() + 1}.` : `${a.getDate()}.${a.getMonth() + 1}.–${e.getDate()}.${e.getMonth() + 1}.`;
   }
   if (state.calView === "monat") title = state.anchor.toLocaleDateString("de-DE", { month: "short" }).replace(".", "") + " " + String(state.anchor.getFullYear()).slice(2);
   const f = state.filter;
@@ -689,7 +693,7 @@ function grid(days, lanes, week) {
   const ini = cols.map(p => nameOf(p)[0] || "?");
   const colOf = p => cols.indexOf(p);
   const hol = holidaysAround(days[0]);
-  const evs = state.events;
+  const evs = calEvents();
   // Farben für mehrtägige Termine (Slots pro Person, wie im Sheet-Skript)
   const slotOf = new Map();
   for (const p of cols) {
@@ -804,7 +808,7 @@ function viewSchool() {
   const forMe = p => kid == null || p === kid;
   // Aus dem Kalender …
   const cal = state.events.filter(e => e.kind !== "normal" && startOfDay(e.start) >= cutoff && (kid == null || e.persons.includes(kid)))
-    .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "Kalender", ref: e.refs[0] }));
+    .map(e => ({ date: startOfDay(e.start), persons: e.persons, title: e.title, kind: e.kind, src: "selbst eingetragen", ref: e.refs[0] }));
   // … und aus WebUntis (doppelte weglassen)
   const wu = shared.school.filter(x => (x.type === "exam" || x.type === "homework") && forMe(x.person))
     .map(x => x.src === "Nachricht"
@@ -822,11 +826,12 @@ function viewSchool() {
     const same = merged.find(m => +m.date === +x.date && m.title === x.title && m.src === x.src);
     if (same) same.persons = [...new Set([...same.persons, ...x.persons])].sort((a, b) => a - b); else merged.push({ ...x });
   }
-  const list = [...cal, ...merged].filter(x => x.date < until).sort((x, y) => x.date - y.date);
+  // Eigene Einträge immer zeigen (sie stehen nirgends sonst), WebUntis nur die nächsten 3 Wochen
+  const list = [...cal, ...merged.filter(x => x.date < until)].sort((x, y) => x.date - y.date);
   const status = shared.school.find(x => x.type === "status");
   const wuInfo = status ? (status.demo ? "WebUntis: Beispieldaten" : `WebUntis · Stand ${new Date(status.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`) : "WebUntis noch nicht verbunden";
 
-  let html = `<div class="card"><h3 class="ch">Arbeiten & HÜ <small>nächste 3 Wochen · ${esc(wuInfo)}</small></h3>`;
+  let html = `<div class="card"><h3 class="ch">Arbeiten & HÜ <small>antippen zum Ändern oder Löschen · ${esc(wuInfo)}</small></h3>`;
   html += list.length ? list.map(e => {
     const n = Math.round((e.date - today) / 864e5);
     const when = n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} T.`;
@@ -1317,6 +1322,7 @@ function viewportInfo() {
  * vor allem beim Zurückholen aus dem Hintergrund.
  * 1. Richtige Hochkant-Breite merken  2. Abweichung erkennen  3. Layout neu erzwingen  4. notfalls neu laden
  */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isPortrait = () => (screen.orientation ? screen.orientation.type.startsWith("portrait") : innerHeight > innerWidth);
 function goodWidth() {
   let g = 0; try { g = +localStorage.getItem("familie.goodW") || 0; } catch {}
@@ -1340,6 +1346,7 @@ function setViewport(w) {
   if (c !== m.content) m.content = c;
 }
 function syncViewport() {
+  if (IOS) { setViewport(0); return; }
   let g = 0; try { g = +localStorage.getItem("familie.goodW") || 0; } catch {}
   const short = Math.min(screen.width, screen.height);
   // Anzeigegröße am Handy geändert? Dann wieder dem Gerät folgen und neu merken
@@ -1354,6 +1361,7 @@ function relayout() {
   document.body.style.display = "none"; void document.body.offsetHeight; document.body.style.display = "";
 }
 function checkWidth() {
+  if (IOS) return;   // iPhone: Safari legt die Breite selbst richtig an
   if (!looksWrong()) { rememberGood(); return; }
   const info = JSON.stringify({ t: new Date().toLocaleTimeString("de-DE"), ...viewportInfo(), good: goodWidth() });
   try { localStorage.setItem("familie.lastWide", info); } catch {}
@@ -1627,7 +1635,7 @@ function showAdd(date = new Date(), edit = null) {
         }
         await loadData();
       }
-      closeSheet(); render(); toast("Gespeichert ✓");
+      closeSheet(); render(); toast(school !== "normal" ? "Unter „Schule“ eingetragen ✓" : "Gespeichert ✓");
     } catch (e) {
       err.textContent = "Speichern ging nicht: " + e.message; btn.disabled = false; btn.textContent = "Speichern";
     }
