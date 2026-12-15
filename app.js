@@ -8,7 +8,7 @@ import { openShop } from "./shop.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.1";
+const VERSION = "6.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -874,29 +874,40 @@ function viewSchool() {
     if (kid != null && !kids.includes(kid)) { html += `<div class="card"><h3 class="ch">Stundenplan</h3><p class="muted">Für ${esc(nameOf(kid))} liegt noch kein Stundenplan aus WebUntis vor.</p></div>`; return html; }
     // Kinder mit genau gleichem Stundenplan (z.B. Zwillinge in einer Klasse) nur einmal zeigen
     // Vergleich unabhängig von der Reihenfolge der Felder (WebUntis liefert sie je Kind anders sortiert)
-    const sig = k => (plans.find(x => x.person === k).cells || []).map(x => [x.r, x.c, x.s, !!x.x, !!x.ch, !!x.ex, x.n || ""].join("|")).sort().join("\n");
+    // Wochen eines Plans: angezeigte Woche + die folgenden (zum Blättern)
+    const weeksOf = pl => [{ week: pl.week, cells: pl.cells }, ...(pl.more || [])];
+    const sig = k => weeksOf(plans.find(x => x.person === k)).map((w, i) => (w.cells || []).map(x => [i, x.r, x.c, x.s, !!x.x, !!x.ch, !!x.ex, x.n || ""].join("|")).sort().join("\n")).join("\n#\n");
     const groups = [];
     for (const k of kids) { const g = groups.find(g => sig(g[0]) === sig(k)); g ? g.push(k) : groups.push([k]); }
     const sel0 = kid != null ? kid : kids.includes(state.ttKid) ? state.ttKid : kids[0];
     const sel = kid != null ? kid : groups.find(g => g.includes(sel0))[0];
     const tt = plans.find(x => x.person === sel);
+    // Blättern: 0 = aktuelle Woche, 1 = nächste …
+    const weeks = tt.cells ? weeksOf(tt) : [{ week: tt.week }];
+    const wi = Math.max(0, Math.min(state.ttWeek || 0, weeks.length - 1));
+    state.ttWeek = wi; state.ttWeeks = weeks.length;
     // neues Format: cells [{r,c,s,x,ch,ex,n}]; altes Format: days + cancelled
-    const cells = tt.cells || (tt.days || []).flatMap((row, r) => row.map((s, c) => ({ r, c, s, x: (tt.cancelled || []).some(([a, b]) => a === r && b === c) })));
+    const cells = tt.cells ? weeks[wi].cells || [] : (tt.days || []).flatMap((row, r) => row.map((s, c) => ({ r, c, s, x: (tt.cancelled || []).some(([a, b]) => a === r && b === c) })));
     const at = new Map(cells.map(x => [x.r + "-" + x.c, x]));
-    const wk = tt.week ? new Date(tt.week + "T00:00:00") : mondayOf(today);
+    const wk = weeks[wi].week ? new Date(weeks[wi].week + "T00:00:00") : mondayOf(today);
     const todayCol = +mondayOf(today) === +wk ? (today.getDay() + 6) % 7 : -1;
     const rows = tt.lessons.map((_, r) => r).filter(r => cells.some(x => x.r === r) || r < 6);
     const openTt = state.open.tt;
-    html += `<div class="card"><button class="fold" data-fold="tt" aria-expanded="${openTt}"><h3 class="ch">Stundenplan <small>${kid == null ? "" : esc(nameOf(sel)) + " · "}Woche ab ${wk.getDate()}.${wk.getMonth() + 1}.</small></h3><span>${openTt ? "▾" : "▸"}</span></button>`;
+    html += `<div class="card"><button class="fold" data-fold="tt" aria-expanded="${openTt}"><h3 class="ch">Stundenplan <small>${kid == null ? "" : esc(nameOf(sel))}</small></h3><span>${openTt ? "▾" : "▸"}</span></button>`;
     if (!openTt) { html += `</div>`; return html; }
     html += `${kid == null ? `<div class="chips">${groups.map(g => `<button class="chip" data-tt="${g[0]}" aria-pressed="${g.includes(sel)}">${g.map(k => `<i style="background:${PERSONS[k].color}"></i>`).join("")}${g.map(k => esc(nameOf(k))).join(" & ")}</button>`).join("")}</div>` : ""}
+      <div class="ttwrap"><div class="ttnav"><button data-ttw="-1" aria-label="Vorige Woche" ${wi === 0 ? "disabled" : ""}>‹</button>
+        <span><b>${(n => n <= 0 ? "Diese Woche" : n === 1 ? "Nächste Woche" : `in ${n} Wochen`)(Math.round((wk - mondayOf(today)) / 6048e5))}</b>
+        <small>${wk.getDate()}.${wk.getMonth() + 1}. – ${addDays(wk, 4).getDate()}.${addDays(wk, 4).getMonth() + 1}.${weeks.length > 1 ? " · wischen zum Blättern" : ""}</small></span>
+        <button data-ttw="1" aria-label="Nächste Woche" ${wi >= weeks.length - 1 ? "disabled" : ""}>›</button></div>
+      ${cells.length ? "" : `<p class="muted">Keine Stunden in dieser Woche (Ferien?)</p>`}
       <table class="tt" style="--c:${PERSONS[sel].color}"><tr><th></th>${["Mo", "Di", "Mi", "Do", "Fr"].map((d, i) => `<th class="${i === todayCol ? "now" : ""}">${d} ${addDays(wk, i).getDate()}.</th>`).join("")}</tr>
       ${rows.map(r => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${[0, 1, 2, 3, 4].map(c => {
         const x = at.get(r + "-" + c);
         if (!x) return `<td class="${c === todayCol ? "now" : ""}"></td>`;
         const cls = ["f", x.x && "x", x.ch && !x.x && "ch", x.ex && "ex", c === todayCol && "now"].filter(Boolean).join(" ");
         return `<td class="${cls}" ${x.n ? `title="${esc(x.n)}"` : ""}>${x.x ? `<s>${esc(x.s)}</s><em>entfällt</em>` : esc(x.s)}${!x.x && x.n ? `<em>${esc(x.n)}</em>` : ""}</td>`;
-      }).join("")}</tr>`).join("")}</table>
+      }).join("")}</tr>`).join("")}</table></div>
       <p class="muted small ttkey"><span class="k x"></span> entfällt <span class="k ch"></span> geändert/Vertretung <span class="k ex"></span> Arbeit</p></div>`;
   }
   return html;
@@ -1723,6 +1734,8 @@ document.addEventListener("click", e => {
   if (meBtn) { me = +meBtn.dataset.me; store.set("me", me); closeSheet(); if (shared.ready) watchShared(); render(); return; }
   const tt = t.closest("[data-tt]");
   if (tt) { state.ttKid = +tt.dataset.tt; render(); return; }
+  const ttw = t.closest("[data-ttw]");
+  if (ttw) { ttStep(+ttw.dataset.ttw); return; }
   const mealBtn = t.closest("[data-meal]");
   if (mealBtn) { editMeal(mealBtn.dataset.meal); return; }
   if (t.closest("#addwish")) { addWishSheet(); return; }
@@ -1789,6 +1802,25 @@ function step(n) {
   if (state.calView === "monat") state.selDay = n === 0 ? today : monthStart(state.anchor);
   covered() || state.mode !== "live" || state.offline ? render() : loadData();
 }
+
+/** Stundenplan eine Woche vor/zurück (Position auf der Seite bleibt) */
+function ttStep(d) {
+  const n = Math.max(0, Math.min((state.ttWeek || 0) + d, (state.ttWeeks || 1) - 1));
+  if (n === (state.ttWeek || 0)) return;
+  const y = window.scrollY; state.ttWeek = n; render(); window.scrollTo(0, y);
+}
+// Stundenplan: wischen blättert die Wochen
+let ttX = null, ttY = null;
+document.addEventListener("touchstart", e => {
+  if (state.tab !== "schule" || !e.target.closest(".ttwrap")) { ttX = null; return; }
+  ttX = e.touches[0].clientX; ttY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", e => {
+  if (ttX == null) return;
+  const dx = e.changedTouches[0].clientX - ttX, dy = e.changedTouches[0].clientY - ttY;
+  ttX = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) ttStep(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 // Wischen nach links/rechts blättert
 let touchX = null, touchY = null;

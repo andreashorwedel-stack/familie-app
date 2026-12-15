@@ -52,7 +52,8 @@ function demoSchool() {
     { id: "hw-5-1", type: "hw", person: 5, date: d(1), given: d(0), subject: "Deutsch", text: "Buch S. 24 Nr. 2", done: false },
     { id: "hw-5-2", type: "hw", person: 5, date: d(3), given: d(-2), subject: "Englisch", text: "Vokabeln S. 220 lernen", done: false },
     { id: "hw-4-1", type: "hw", person: 4, date: d(2), subject: "Mathematik", text: "AB fertig machen", done: false },
-    { id: "tt-3", type: "timetable", person: 3, week: mon, lessons, cells: tt3 },
+    { id: "tt-3", type: "timetable", person: 3, week: mon, lessons, cells: tt3,
+      more: [{ week: d(w >= 5 ? 14 - w : 7 - w), cells: tt3.map(x => ({ r: x.r, c: x.c, s: x.s })) }, { week: d(w >= 5 ? 21 - w : 14 - w), cells: [] }] },
     { id: "ferien", type: "ferien", list: [{ name: "Weihnachtsferien", start: d(8), end: d(25) }] },
     { id: "sync", type: "status", demo: true, at: Date.now() },
   ];

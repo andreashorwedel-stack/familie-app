@@ -242,6 +242,12 @@ main{padding-top:2px}
 .remindwho small{color:var(--muted);font-size:13px}
 button.school{width:100%;background:none;border:0;border-top:1px solid var(--line2);text-align:left;font-size:16px;color:inherit}
 button.school:first-of-type{border-top:0}
+.ttwrap{touch-action:pan-y}
+.ttnav{display:flex;align-items:center;gap:8px;margin-top:6px}
+.ttnav span{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.25}
+.ttnav small{font-size:12px;color:var(--muted)}
+.ttnav button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:42px;height:38px;font-size:22px;line-height:1}
+.ttnav button:disabled{opacity:.3}
 .tt{width:100%;border-collapse:separate;border-spacing:3px;margin-top:10px;table-layout:fixed;font-size:13px}
 .tt th{font-size:12px;color:var(--muted);font-weight:600}
 .tt th.now{color:var(--band)}
