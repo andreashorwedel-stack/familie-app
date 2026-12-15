@@ -8,7 +8,7 @@ import { openShop } from "./shop.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.2";
+const VERSION = "6.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -530,7 +530,7 @@ function showSettings(which = lage()) {
         ${row("arbeit", "📝 Neue Klassenarbeit")}
         ${row("hue", "📚 Neue HÜ")}
         ${row("hausaufgabe", "✏️ Neue Hausaufgabe")}
-        ${row("zettel", "📌 Neuer Zettel für mich")}
+        ${row("zettel", "📌 Zettel: neu für mich / meiner abgehakt")}
         ${isParent() ? row("fahrer", "🚗 Fahrer gesucht") : ""}
       </div>
       ${isParent() ? `<p class="muted small">Schul-Nachrichten für:</p><div class="chips" id="prefkids">${[3, 4, 5, 6].map(k =>
