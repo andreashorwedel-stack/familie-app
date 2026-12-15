@@ -8,7 +8,7 @@ import { openShop } from "./shop.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.3";
+const VERSION = "6.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -905,10 +905,10 @@ function viewSchool() {
       ${rows.map(r => `<tr><td class="time">${esc(tt.lessons[r] || "")}</td>${[0, 1, 2, 3, 4].map(c => {
         const x = at.get(r + "-" + c);
         if (!x) return `<td class="${c === todayCol ? "now" : ""}"></td>`;
-        const cls = ["f", x.x && "x", x.ch && !x.x && "ch", x.ex && "ex", c === todayCol && "now"].filter(Boolean).join(" ");
+        const cls = ["f", x.x && "x", x.ch && !x.x && "chg", x.ex && "ex", c === todayCol && "now"].filter(Boolean).join(" ");
         return `<td class="${cls}" ${x.n ? `title="${esc(x.n)}"` : ""}>${x.x ? `<s>${esc(x.s)}</s><em>entfällt</em>` : esc(x.s)}${!x.x && x.n ? `<em>${esc(x.n)}</em>` : ""}</td>`;
       }).join("")}</tr>`).join("")}</table></div>
-      <p class="muted small ttkey"><span class="k x"></span> entfällt <span class="k ch"></span> geändert/Vertretung <span class="k ex"></span> Arbeit</p></div>`;
+      <p class="muted small ttkey"><span class="k x"></span> entfällt <span class="k chg"></span> geändert/Vertretung <span class="k ex"></span> Arbeit</p></div>`;
   }
   return html;
 }
