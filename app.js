@@ -4,6 +4,7 @@ import { processEvents, occursOn, lastDay, dayKey, startOfDay, addDays, holidays
 import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 import { openShop } from "./shop.js";
+import { openVorrat } from "./vorrat.js";
 
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
@@ -925,6 +926,8 @@ function viewMeals() {
   // REWE-Einkaufsliste: erst einmal nur zum Testen für Andreas (und im Demo-Modus)
   if (myPerson === 1 || me === 1 || state.mode === "demo")
     html += `<button class="card shopcard" id="openshop"><span style="font-size:28px">🛒</span><span><b>Einkaufsliste REWE</b><br><small class="muted">Test · Produkte antippen, Liste teilen</small></span></button>`;
+  if (myPerson === 1 || me === 1 || state.mode === "demo")
+    html += `<button class="card shopcard" id="openvorrat"><span style="font-size:28px">🧊</span><span><b>Vorrat</b><br><small class="muted">Kühlschrank Keller & Kisten · abhaken, was weg ist</small></span></button>`;
   if (live && !state.cals.extra.meal) {
     html += `<div class="card"><p class="big">Noch kein Essensplan</p><p class="muted">Lege in Google Kalender einen Kalender „Essen“ an und gib ihn der Familie frei (Eltern: Änderungen vornehmen, Kinder: ansehen). Dann erscheint der Plan hier und auf dem Monitor.</p></div>`;
   } else {
@@ -1741,6 +1744,7 @@ document.addEventListener("click", e => {
   if (t.closest("#addwish")) { addWishSheet(); return; }
   if (t.closest("#adddish")) { addDishSheet(); return; }
   if (t.closest("#openshop")) { openShop(); return; }
+  if (t.closest("#openvorrat")) { openVorrat(); return; }
   if (t.closest("#dishall")) { state.dishAll = true; render(); return; }
   const dc = t.closest("[data-dishcat]");
   if (dc) { state.dishCat = dc.dataset.dishcat; render(); return; }

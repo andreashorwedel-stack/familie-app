@@ -567,3 +567,11 @@ body.sh-open{overflow:hidden}
 .sh-modal .actions .primary{background:var(--sa);color:#fff}
 .shopcard{display:flex;align-items:center;gap:12px;width:100%;border:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
 .shopcard b{font-size:17px}
+.vr-tile.weg{opacity:.45}.vr-tile.weg img{filter:grayscale(1)}
+.vr-x{position:absolute;inset:auto 0 40% 0;text-align:center;font-style:normal;font-weight:800;font-size:15px;color:#fff;background:rgba(214,49,43,.85);padding:2px 0}
+.vr-mhd.bald{color:#c77700;font-weight:700}.vr-mhd.ab{color:var(--sa);font-weight:700}
+.vr-menge{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;font-weight:700}
+.vr-menge button{border:0;background:var(--sa);color:#fff;border-radius:7px;padding:4px 7px;font-size:11px;font-weight:700}
+.vr-tile.weg .vr-menge button{background:var(--si)}
+.vorrat .sh-qty b small{font-size:10px;color:var(--sm);font-weight:500;display:inline}
+.vorrat .sh-qty button:disabled{opacity:.35}
