@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.5";
+const VERSION = "6.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -380,8 +380,7 @@ function filtered() {
 const canBildWoche = () => myPerson === 1 || me === 1 || state.mode === "demo";
 
 function viewCalendar() {
-  const bw = canBildWoche() ? `<button class="card shopcard bwcard" id="openbildwoche"><span style="font-size:28px">🖼️</span><span><b>Bilder-Woche</b><br><small class="muted">Kärtchen und Tages-Designs fürs Tablet · Test</small></span></button>` : "";
-  return bw + (state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList());
+  return state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
 }
 
 function holidaysAround(d) {
@@ -1280,6 +1279,7 @@ function render() {
   const today = new Date();
   $("#date").textContent = today.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
   $("#ver").textContent = "v" + VERSION;
+  $("#openbildwoche").hidden = !canBildWoche(); // kleiner Knopf neben den Einstellungen
   const a = G.auth();
   $("#account").textContent = state.mode === "live" && a?.email ? a.email[0].toUpperCase() : "?";
   const badge = $("#badge");
