@@ -5,11 +5,12 @@ import { demoEvents, demoMeals } from "./demo.js";
 import * as D from "./data.js";
 import { openShop } from "./shop.js";
 import { openVorrat } from "./vorrat.js";
+import { openBildWoche } from "./bildwoche.js";
 
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.4";
+const VERSION = "6.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -375,8 +376,12 @@ function filtered() {
   return state.filter == null ? calEvents() : calEvents().filter(e => e.persons.some(p => p === 0 || state.filter.includes(p)));
 }
 
+// Bilder-Woche (Bildkärtchen-Plan am Tablet): erst einmal nur Andreas zum Testen (später auch Person 2)
+const canBildWoche = () => myPerson === 1 || me === 1 || state.mode === "demo";
+
 function viewCalendar() {
-  return state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
+  const bw = canBildWoche() ? `<button class="card shopcard bwcard" id="openbildwoche"><span style="font-size:28px">🖼️</span><span><b>Bilder-Woche</b><br><small class="muted">Kärtchen und Tages-Designs fürs Tablet · Test</small></span></button>` : "";
+  return bw + (state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList());
 }
 
 function holidaysAround(d) {
@@ -1745,6 +1750,7 @@ document.addEventListener("click", e => {
   if (t.closest("#adddish")) { addDishSheet(); return; }
   if (t.closest("#openshop")) { openShop(); return; }
   if (t.closest("#openvorrat")) { openVorrat(); return; }
+  if (t.closest("#openbildwoche")) { openBildWoche(() => state.events); return; }
   if (t.closest("#dishall")) { state.dishAll = true; render(); return; }
   const dc = t.closest("[data-dishcat]");
   if (dc) { state.dishCat = dc.dataset.dishcat; render(); return; }
