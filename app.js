@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.0";
+const VERSION = "7.1";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1382,7 +1382,8 @@ function render() {
   // Monatsansicht: zur heutigen Zeile scrollen
   const g = v.querySelector(".pgrid"), t = g && g.querySelector(".prow.today");
   fitGrid(); requestAnimationFrame(fitGrid);
-  if (t) {
+  if (t && !g.classList.contains("pweek")) {
+    // Nur Monat: heute ganz oben (in der Woche würde der Abstandhalter die Streckung der Tage verhindern)
     // Heute ganz oben – notfalls unten Platz anfügen, damit auch Ende des Monats heute oben stehen kann
     const headH = g.querySelector(".phead")?.offsetHeight || 0;
     g.scrollTop = 0;
