@@ -279,7 +279,7 @@ button.school:first-of-type{border-top:0}
 .pgrid.wrap .prow:not(.phead){grid-template-rows:repeat(var(--lanes),auto);min-height:calc(var(--laneh) + 6px)}
 .pgrid.wrap .pev{white-space:normal;overflow:visible;text-overflow:clip;height:auto;line-height:1.25;padding-block:2px;overflow-wrap:anywhere;hyphens:auto}
 .pgrid.wrap .pev.homework,.pgrid.wrap .pev.exam{line-height:1.25}
-.pgrid.wrap.pweek .prow:not(.phead){flex:0 0 auto}
+.pgrid.wrap.pweek .prow:not(.phead){flex:1 0 auto}
 .pgrid.wrap .pev .tt{white-space:normal;overflow:visible}
 
 /* Uhrzeiten */
@@ -389,7 +389,8 @@ div.hw.new{background:color-mix(in srgb,var(--band) 12%,var(--panel));border-rad
 .prow.ferien.today{background:var(--today)}
 .ferl{font-style:normal;font-size:8px;font-weight:800;color:var(--ferien-ink);line-height:1;margin-top:1px}
 .prow.ferien{border-top-color:color-mix(in srgb,var(--ferien-ink) 35%,var(--ferien))}
-.prow.ferien .pdate{box-shadow:inset 3px 0 0 var(--ferien-ink)}
+/* Grüner Streifen links über die ganze (gestreckte) Tageszeile */
+.prow.ferien:not(.today){background:linear-gradient(90deg,var(--ferien-ink) 0 3px,var(--ferien) 3px)}
 .fer{font-size:12px;font-weight:700;color:var(--ferien-ink);background:var(--ferien);border-radius:20px;padding:2px 8px;margin-left:6px}
 .pgrid .pev.holiday{background:none;color:var(--school);font-weight:700}
 /* Eigene Zeitauswahl */
@@ -648,4 +649,3 @@ body.sh-open{overflow:hidden}
 .bw-designs button.on{border-color:#8E4A93;box-shadow:0 0 0 2px #8E4A93}
 @media (min-width:601px){.bw-grid{grid-template-rows:56px repeat(6,minmax(90px,auto))}.bw-tag b{font-size:16px}.bw-auswahl{grid-template-columns:repeat(8,minmax(0,1fr))}}
 .wochewahl{grid-template-columns:1fr 1fr}
-.pgrid.compact.pweek .prow:not(.phead){flex:0 0 auto}
