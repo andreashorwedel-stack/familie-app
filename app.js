@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.7";
+const VERSION = "6.8";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
