@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.6";
+const VERSION = "6.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -49,12 +49,15 @@ const state = {
   open: store.get("open", { hw: false, tt: true }), // auf-/zugeklappte Bereiche in „Schule“
   showHol: store.get("showHol", true),      // Feiertage RLP anzeigen
   showFerien: store.get("showFerien", true), // Schulferien (aus WebUntis) anzeigen
-  anchor: startOfDay(new Date()),          // angezeigte Woche/Monat
+  anchor: null,                            // angezeigte Woche/Monat (siehe heuteAnker)
   selDay: startOfDay(new Date()),          // ausgewählter Tag in der Monatsansicht
   range: null,                             // geladener Zeitraum {from, to}
 };
 
 const mondayOf = d => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
+/** Wochenansicht beginnt je nach Einstellung mit heute oder mit dem Montag dieser Woche */
+const heuteAnker = () => state.calView === "woche" && store.get("wocheAb", "heute") === "montag" ? mondayOf(new Date()) : startOfDay(new Date());
+state.anchor = heuteAnker();
 const monthStart = d => new Date(d.getFullYear(), d.getMonth(), 1);
 const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
 
@@ -109,6 +112,7 @@ function watchShared() {
   for (const c of ["notes", "wishes", "school", "hwDone", "family", "dishes"]) {
     unwatch.push(D.watch(c, (list, err) => {
       shared[c] = list;
+      if (c === "school") { const fe = list.find(x => x.type === "ferien"); if (fe?.list) store.set("ferienCache", fe.list); }
       if (c === "family" || c === "dishes") {
         if (!err) shared[c + "Loaded"] = true;
         if (c === "family") applySharedNames();
@@ -391,7 +395,9 @@ function holidaysAround(d) {
 function ferienAt(d) {
   if (!state.showFerien) return null;
   const k = dayKey(d);
-  const f = (shared.school.find(x => x.type === "ferien")?.list || []).find(x => x.start <= k && k <= x.end);
+  // Bis die Schuldaten geladen sind, die zuletzt bekannten Ferien nehmen (sonst kommt das Grün erst verzögert)
+  const list = shared.school.find(x => x.type === "ferien")?.list || store.get("ferienCache", []);
+  const f = list.find(x => x.start <= k && k <= x.end);
   return f ? f.name : null;
 }
 
@@ -429,7 +435,7 @@ function toolbar() {
   if (state.calView === "woche") {
     const a = state.anchor, e = addDays(a, 6);
     // kurz halten, damit die Zeile auch auf schmalen Handys (iPhone) passt
-    title = +a === +startOfDay(new Date()) ? "ab heute"
+    title = +a === +startOfDay(new Date()) ? "ab heute" : +a === +heuteAnker() ? "diese Woche"
       : a.getMonth() === e.getMonth() ? `${a.getDate()}.–${e.getDate()}.${e.getMonth() + 1}.` : `${a.getDate()}.${a.getMonth() + 1}.–${e.getDate()}.${e.getMonth() + 1}.`;
   }
   if (state.calView === "monat") title = state.anchor.toLocaleDateString("de-DE", { month: "short" }).replace(".", "") + " " + String(state.anchor.getFullYear()).slice(2);
@@ -491,14 +497,23 @@ const ACCENTS = [
   ["#0E9AA7", "Türkis"], ["#2F6FE0", "Blau"], ["#7B5CE6", "Lila"], ["#8A5A3B", "Braun"], ["#5B6573", "Grau"],
 ];
 const LIGHT_ACCENTS = ["#F2B705"];
+/** Hell/Dunkel je Design (auto | light | dark). Ohne Wahl bleiben die Designs, wie sie gedacht sind. */
+const DESIGN_MODE = { aktuell: "auto", glas: "dark", papier: "light", bento: "light", tafel: "dark" };
+function themeFor(design) {
+  if (design === "aktuell") return store.get("theme", "auto");
+  return store.get("themes", {})[design] || DESIGN_MODE[design] || "auto";
+}
 /** Farbschema (auto | light | dark), Design und Grundfarbe anwenden */
 function applyTheme() {
   const root = document.documentElement;
   const design = store.get("design", "aktuell");
   if (design === "aktuell") delete root.dataset.design; else root.dataset.design = design;
-  // Hell/Dunkel gilt nur für „Aktuell“ – die anderen Designs haben ihre eigenen Farben
-  const t = design === "aktuell" ? store.get("theme", "auto") : "light";
-  if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
+  // Hell/Dunkel: „Aktuell“ über data-theme, die anderen Designs über data-mode (eigene Farbvarianten)
+  const t = themeFor(design);
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  root.dataset.mode = dark ? "dark" : "light";
+  const tt = design === "aktuell" ? t : "light";
+  if (tt === "auto") delete root.dataset.theme; else root.dataset.theme = tt;
   const acc = store.get("accents", {})[design] || null;
   for (const k of ["--band", "--band-ink", "--soft", "--today-line", "--seg-on"]) root.style.removeProperty(k);
   if (acc) {
@@ -507,9 +522,9 @@ function applyTheme() {
     if (design === "aktuell" || design === "bento") root.style.setProperty("--soft", `color-mix(in srgb, ${acc} 14%, var(--panel))`);
     if (design === "aktuell") root.style.setProperty("--today-line", acc);
   }
-  const dark = design === "aktuell" && (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches));
-  if (acc && dark) root.style.setProperty("--seg-on", `color-mix(in srgb, ${acc} 30%, var(--panel))`);
-  const head = { glas: "#1A1440", papier: "#F5EFE3", tafel: "#0A0A0A" }[design] || acc || (design === "bento" ? "#FF6B6B" : dark ? "#C9721F" : "#E98A2E");
+  if (acc && dark && design === "aktuell") root.style.setProperty("--seg-on", `color-mix(in srgb, ${acc} 30%, var(--panel))`);
+  const head = (dark ? { glas: "#1A1440", papier: "#1E1A15", tafel: "#0A0A0A" } : { glas: acc || "#8B6CFF", papier: "#F5EFE3", tafel: "#0A0A0A" })[design]
+    || acc || (design === "bento" ? "#FF6B6B" : dark ? "#C9721F" : "#E98A2E");
   document.querySelector('meta[name="theme-color"]').setAttribute("content", head);
 }
 applyTheme();
@@ -519,7 +534,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyThe
 function showSettings(which = lage()) {
   const t = state.times[which];
   const opt = (v, l, d) => `<button class="opt" data-wrap="${v}" aria-pressed="${!!state.wrap[which] === v}"><b>${l}</b><small>${d}</small></button>`;
-  const theme = store.get("theme", "auto");
+  const theme = themeFor(store.get("design", "aktuell"));
   const pushOn = D.pushEnabled();
   openSheet(`<h2>Einstellungen</h2>
     <label>Benachrichtigungen</label>
@@ -550,6 +565,10 @@ function showSettings(which = lage()) {
     <div class="seg startwahl">${[["zuletzt", "Zuletzt"], ["liste", "Liste"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) =>
       `<button data-start-pick="${k}" aria-pressed="${store.get("startView", "zuletzt") === k}">${l}</button>`).join("")}</div>
     <p class="small muted">„Zuletzt“ öffnet so, wie die App zuletzt war. Sonst startet sie immer im Kalender mit dieser Ansicht.</p>
+    <label>Wochenansicht beginnt mit</label>
+    <div class="seg themewahl wochewahl">${[["heute", "Heute"], ["montag", "Montag"]].map(([k, l]) =>
+      `<button data-woche-pick="${k}" aria-pressed="${store.get("wocheAb", "heute") === k}">${l}</button>`).join("")}</div>
+    <p class="small muted">„Montag“ zeigt immer die ganze Woche von Montag bis Sonntag.</p>
     <label>Im Kalender anzeigen</label>
     <div class="toglist">
       <label class="tog"><input type="checkbox" id="opt-hol" ${state.showHol ? "checked" : ""}><span>🎉 Feiertage (Rheinland-Pfalz)</span></label>
@@ -562,9 +581,9 @@ function showSettings(which = lage()) {
     <div class="colors">${(() => { const cur = store.get("accents", {})[store.get("design", "aktuell")] || null; return `<button class="std" data-accent="" aria-pressed="${!cur}" title="Wie im Design" aria-label="Farbe des Designs"></button>` +
       ACCENTS.map(([c, n]) => `<button data-accent="${c}" style="background:${c}" aria-pressed="${cur === c}" title="${n}" aria-label="${n}">${cur === c ? "✓" : ""}</button>`).join(""); })()}</div>
     <p class="small muted">Die Farbe gilt für das gewählte Design. Der bunte Kreis nimmt wieder die Farbe des Designs.</p>
-    ${store.get("design", "aktuell") !== "aktuell" ? "" : `<label>Farbschema</label>
+    <label>Farbschema</label>
     <div class="seg themewahl">${[["auto", "Automatisch"], ["light", "☀ Hell"], ["dark", "☾ Dunkel"]].map(([k, l]) =>
-      `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>`}
+      `<button data-theme-pick="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div>
     <label>Darstellung für</label>
     <div class="seg lagewahl">${[["hoch", "📱 Hochkant"], ["quer", "📱 Quer"]].map(([k, l]) =>
       `<button data-lage="${k}" aria-pressed="${k === which}">${l}${k === lage() ? " · jetzt" : ""}</button>`).join("")}</div>
@@ -587,6 +606,11 @@ function showSettings(which = lage()) {
   document.querySelectorAll("[data-start-pick]").forEach(b => b.onclick = () => {
     store.set("startView", b.dataset.startPick);
     document.querySelectorAll("[data-start-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  document.querySelectorAll("[data-woche-pick]").forEach(b => b.onclick = () => {
+    store.set("wocheAb", b.dataset.wochePick);
+    document.querySelectorAll("[data-woche-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    if (state.calView === "woche") { state.anchor = heuteAnker(); covered() || state.mode !== "live" || state.offline ? render() : loadData(); }
   });
   $("#opt-hol").onchange = e => { state.showHol = e.target.checked; store.set("showHol", state.showHol); render(); };
   $("#opt-fer").onchange = e => { state.showFerien = e.target.checked; store.set("showFerien", state.showFerien); render(); };
@@ -618,8 +642,10 @@ function showSettings(which = lage()) {
     store.set("accents", acc); applyTheme(); render(); showSettings(which);
   });
   document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
-    store.set("theme", b.dataset.themePick);
-    applyTheme();
+    const d = store.get("design", "aktuell");
+    if (d === "aktuell") store.set("theme", b.dataset.themePick);
+    else store.set("themes", { ...store.get("themes", {}), [d]: b.dataset.themePick });
+    applyTheme(); render();
     document.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", x === b));
   });
   document.querySelectorAll("[data-wrap]").forEach(b => b.onclick = () => {
@@ -759,7 +785,7 @@ function grid(days, lanes, week) {
   return html + `</div>`;
 }
 
-/** Woche = 7 Tage ab dem gewählten Tag – zu Beginn heute, also steht heute immer oben (wie am Monitor). */
+/** Woche = 7 Tage ab dem gewählten Tag – zu Beginn heute (oder der Montag, je nach Einstellung). */
 function viewWeek() {
   const m = state.anchor;
   const end = addDays(m, 6);
@@ -1733,7 +1759,7 @@ document.addEventListener("click", e => {
   const tab = t.closest(".tabs [data-tab]");
   if (tab) { state.tab = tab.dataset.tab; store.set("tab", state.tab); render(); window.scrollTo(0, 0); return; }
   const cv = t.closest("[data-cv]");
-  if (cv) { state.calView = cv.dataset.cv; store.set("calView", state.calView); state.anchor = startOfDay(new Date()); state.selDay = state.anchor; covered() || state.mode === "demo" ? render() : loadData(); return; }
+  if (cv) { state.calView = cv.dataset.cv; store.set("calView", state.calView); state.anchor = heuteAnker(); state.selDay = state.anchor; covered() || state.mode === "demo" ? render() : loadData(); return; }
   const nav = t.closest("[data-nav]");
   if (nav) { step(+nav.dataset.nav); return; }
   const sel = t.closest("[data-sel]");
@@ -1806,7 +1832,7 @@ document.addEventListener("click", e => {
 /** Woche/Monat vor- oder zurückblättern (0 = heute). */
 function step(n) {
   const today = startOfDay(new Date());
-  if (n === 0) state.anchor = today;
+  if (n === 0) state.anchor = heuteAnker();
   else if (state.calView === "woche") state.anchor = addDays(state.anchor, 7 * n);
   else state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + n, 1);
   if (state.calView === "monat") state.selDay = n === 0 ? today : monthStart(state.anchor);
