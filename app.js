@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.2";
+const VERSION = "7.3";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1497,8 +1497,32 @@ window.addEventListener("resize", () => {
 
 // ---------- Blätter (Details / Neuer Termin) ----------
 
+// ---------- Zurück-Taste (Android) ----------
+// Offene Fenster (Einstellungen, Termin, Uhr …) bekommen einen Eintrag im Verlauf.
+// „Zurück“ schließt dann das oberste Fenster, statt die App zu verlassen.
+const layers = [];
+let skipPop = 0, pendingPush = 0;
+function pushLayer(name, close) {
+  layers.push({ name, close });
+  if (skipPop) pendingPush++; else history.pushState({ layer: name }, "");
+}
+/** Fenster wurde in der App geschlossen (✕, Speichern …): den Verlaufseintrag wieder entfernen */
+function dropLayer(name) {
+  const i = layers.map(l => l.name).lastIndexOf(name);
+  if (i < 0) return;
+  layers.splice(i, 1);
+  if (pendingPush) { pendingPush--; return; }
+  skipPop++; history.back();
+}
+addEventListener("popstate", () => {
+  if (skipPop) { skipPop--; for (; pendingPush > 0; pendingPush--) history.pushState({ layer: "x" }, ""); return; }
+  const l = layers.pop();
+  if (l) l.close();
+});
+
 function openSheet(html) {
   const s = $("#sheet");
+  if (!layers.some(l => l.name === "sheet")) pushLayer("sheet", () => closeSheet(true));
   s.innerHTML = `<div class="sheet-body">${html}</div>`;
   // „OK“/Enter auf der Tastatur = Speichern (Hauptknopf unten), nicht nur Tastatur zu
   s.querySelectorAll("input[type=text], input:not([type])").forEach(i => i.addEventListener("keydown", e => {
@@ -1509,8 +1533,9 @@ function openSheet(html) {
   s.hidden = false;
   requestAnimationFrame(() => s.classList.add("open"));
 }
-function closeSheet() {
+function closeSheet(fromBack = false) {
   const s = $("#sheet");
+  if (!fromBack) dropLayer("sheet");
   s.classList.remove("open");
   setTimeout(() => { s.hidden = true; s.innerHTML = ""; }, 200);
 }
@@ -1595,7 +1620,8 @@ function openClock() {
       <div class="dial"><div class="hand" style="height:${len}%;transform:rotate(${angle + 180}deg)"></div><div class="dot"></div>${btns}</div>
       <div class="clock-acts"><button data-act="cancel">Abbrechen</button><button data-act="ok">Festlegen</button></div></div>`;
   };
-  const close = () => el.remove();
+  const close = (fromBack = false) => { el.remove(); if (!fromBack) dropLayer("clock"); };
+  pushLayer("clock", () => close(true));
   el.onclick = e => {
     if (e.target === el) return close();
     const b = e.target.closest("button"); if (!b) return;
