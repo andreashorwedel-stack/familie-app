@@ -649,3 +649,13 @@ body.sh-open{overflow:hidden}
 .bw-designs button.on{border-color:#8E4A93;box-shadow:0 0 0 2px #8E4A93}
 @media (min-width:601px){.bw-grid{grid-template-rows:56px repeat(6,minmax(90px,auto))}.bw-tag b{font-size:16px}.bw-auswahl{grid-template-columns:repeat(8,minmax(0,1fr))}}
 .wochewahl{grid-template-columns:1fr 1fr}
+/* Terminanfragen */
+.anfragen{border-color:color-mix(in srgb,var(--band) 45%,var(--line))}
+.anf{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line2)}
+.anf:first-of-type{border-top:0}
+.anf .w{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.anf .von{font-size:12px;color:var(--muted);font-weight:600}
+.anf small{color:var(--muted);font-size:12px}
+.anfb{display:flex;gap:6px;flex:none}
+.anfb .ja{background:#2E9E4F;color:#fff;border-color:#2E9E4F}
+.anfb .nein{background:transparent;color:var(--exam);border-color:var(--exam)}

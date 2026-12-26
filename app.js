@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "6.9";
+const VERSION = "7.0";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -73,7 +73,7 @@ const covered = () => { const n = neededRange(); return state.range && state.ran
 
 // ---------- Gemeinsame Daten (Pinnwand, Wünsche, Schule) ----------
 
-const shared = { notes: [], wishes: [], school: [], hwDone: [], family: [], dishes: [], ready: false };
+const shared = { notes: [], wishes: [], school: [], hwDone: [], family: [], dishes: [], anfragen: [], ready: false };
 let me = store.get("me", null);          // Personen-Spalte des Nutzers
 const isParent = () => PARENTS.includes(me);
 const mine = x => state.mode === "demo" ? x.by === me : x.byEmail === D.myEmail();
@@ -109,7 +109,7 @@ async function startShared() {
 /** Kinder bekommen nur Zettel für alle oder für sich; Eltern alles. Neu starten, wenn sich „Wer bin ich“ ändert. */
 function watchShared() {
   unwatch.forEach(u => u()); unwatch = [];
-  for (const c of ["notes", "wishes", "school", "hwDone", "family", "dishes"]) {
+  for (const c of ["notes", "wishes", "school", "hwDone", "family", "dishes", "anfragen"]) {
     unwatch.push(D.watch(c, (list, err) => {
       shared[c] = list;
       if (c === "school") { const fe = list.find(x => x.type === "ferien"); if (fe?.list) store.set("ferienCache", fe.list); }
@@ -119,8 +119,8 @@ function watchShared() {
         syncDishes(); render(); return;
       } shared.error = err ? err.message : (c === "notes" ? null : shared.error);
       if (c === "notes" && isParent()) { backfillVisibility(list); publishNames(); publishCals(); }
-      if (state.tab !== "kalender" || c === "school") render();
-    }, (c === "notes" || c === "school" || c === "hwDone") && !isParent() ? me : null));
+      if (state.tab !== "kalender" || c === "school" || c === "anfragen") render();
+    }, (c === "notes" || c === "school" || c === "hwDone" || c === "anfragen") && !isParent() ? me : null));
   }
 }
 
@@ -384,7 +384,55 @@ function filtered() {
 const canBildWoche = () => myPerson === 1 || me === 1 || state.mode === "demo";
 
 function viewCalendar() {
-  return state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList();
+  return anfragenCard() + (state.calView === "woche" ? viewWeek() : state.calView === "monat" ? viewMonth() : viewList());
+}
+
+// ---------- Terminanfragen ----------
+// Wer bei jemandem nicht selbst eintragen darf, schickt eine Anfrage. Wer sie bekommt, sagt zu
+// (dann wird der Termin in den eigenen Kalender eingetragen) oder ab. Der Absender sieht die Antworten.
+/** Darf ich dieser Person eine Anfrage schicken? (jemand mit eigenem Konto, nicht ich selbst) */
+const canAsk = p => me != null && p !== me && p >= 1 && p <= 6;
+const anfrageStart = a => new Date(a.body.start.date ? a.body.start.date + "T00:00:00" : a.body.start.dateTime);
+function anfrageWann(a) {
+  const d = anfrageStart(a);
+  return fmtDay(d) + (a.body.start.date ? " · ganztägig" : ` · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} Uhr`);
+}
+function anfragenCard() {
+  if (me == null) return "";
+  const today = startOfDay(new Date());
+  const offen = shared.anfragen.filter(a => a.body?.start && anfrageStart(a) >= today);
+  const anMich = offen.filter(a => (a.an || []).includes(me) && !(a.antworten || {})[me]);
+  const vonMir = offen.filter(a => a.by === me);
+  if (!anMich.length && !vonMir.length) return "";
+  const zeile = a => `<b>${esc(a.body.summary)}</b><small>${esc(anfrageWann(a))}${a.body.location ? " · " + esc(a.body.location) : ""}</small>`;
+  const status = a => (a.an || []).map(p => { const r = (a.antworten || {})[p]; return `${esc(nameOf(p))} ${r === "ja" ? "✅" : r === "nein" ? "❌" : "⏳"}`; }).join(" · ");
+  return `<div class="card anfragen"><h3 class="ch">📅 Terminanfragen</h3>
+    ${anMich.map(a => `<div class="anf"><div class="w"><span class="von">${esc(nameOf(a.by))} fragt:</span>${zeile(a)}</div>
+      <div class="anfb"><button class="mini ja" data-anf-ja="${a.id}">Zusagen</button><button class="mini nein" data-anf-nein="${a.id}">Absagen</button></div></div>`).join("")}
+    ${vonMir.map(a => `<div class="anf mine"><div class="w"><span class="von">Deine Anfrage:</span>${zeile(a)}<small>${status(a)}</small></div>
+      <div class="anfb"><button class="mini x" data-anf-del="${a.id}" aria-label="Anfrage zurückziehen">✕</button></div></div>`).join("")}
+  </div>`;
+}
+async function anfrageAntworten(id, ja) {
+  const a = shared.anfragen.find(x => x.id === id);
+  if (!a) return;
+  try {
+    if (ja) {
+      if (state.mode === "demo") {
+        const s = anfrageStart(a), allDay = !!a.body.start.date;
+        const en = allDay ? addDays(s, 1) : new Date(a.body.end.dateTime);
+        state.events = processEvents([...state.events.map(e => ({ ...e })), { id: "a" + Date.now(), calId: "demo", title: a.body.summary,
+          description: a.body.description, location: a.body.location, start: s, end: en, allDay, persons: [me] }]);
+      } else {
+        const t = targetsFor([me]);
+        if (!t) { toast("In deinen Kalender darfst du nicht eintragen – bitte Mama oder Papa fragen"); return; }
+        for (const c of t) await G.insertEvent(c, a.body);
+      }
+    }
+    await D.update("anfragen", id, { antworten: { ...(a.antworten || {}), [me]: ja ? "ja" : "nein" } });
+    toast(ja ? "Zugesagt – steht jetzt in deinem Kalender ✓" : "Abgesagt");
+    if (ja && state.mode !== "demo") await loadData(); else render();
+  } catch (e) { toast("Ging nicht: " + e.message); }
 }
 
 function holidaysAround(d) {
@@ -542,7 +590,7 @@ function showSettings(which = lage()) {
       <button class="mini" id="pushon">${pushOn ? "Neu anmelden" : "Einschalten"}</button></div>
     <p class="err small" id="pusherr"></p>
     ${(() => {
-      const pr = { vertretung: false, arbeit: false, hue: false, hausaufgabe: false, zettel: true, fahrer: true, ...D.pushPrefs() };
+      const pr = { vertretung: false, arbeit: false, hue: false, hausaufgabe: false, zettel: true, fahrer: true, anfrage: true, ...D.pushPrefs() };
       const row = (k, l, locked) => `<label class="tog"><input type="checkbox" ${locked ? "checked disabled" : `data-pref="${k}" ${pr[k] ? "checked" : ""}`}><span>${l}</span></label>`;
       return `<div class="toglist">
         ${row("ausfall", "❌ Stunde fällt aus <small>(immer)</small>", true)}
@@ -551,6 +599,7 @@ function showSettings(which = lage()) {
         ${row("hue", "📚 Neue HÜ")}
         ${row("hausaufgabe", "✏️ Neue Hausaufgabe")}
         ${row("zettel", "📌 Zettel: neu für mich / meiner abgehakt")}
+        ${row("anfrage", "📅 Terminanfragen und Antworten")}
         ${isParent() ? row("fahrer", "🚗 Fahrer gesucht") : ""}
       </div>
       ${isParent() ? `<p class="muted small">Schul-Nachrichten für:</p><div class="chips" id="prefkids">${[3, 4, 5, 6].map(k =>
@@ -1580,9 +1629,10 @@ function showAdd(date = new Date(), edit = null) {
     <label>Für wen?</label>
     <div class="chips" id="f-persons">${PERSONS.map((p, i) => {
       const ok = canWriteFor(i) || (i >= 5 && i <= 6 && targetsFor([5, 6]));
-      return `<button class="chip" data-p="${i}" aria-pressed="${sel.has(i)}" ${ok ? "" : "disabled"}><i style="background:${p.color}"></i>${nameOf(i)}${ok ? "" : " 🔒"}</button>`;
+      const ask = !ok && !edit && canAsk(i);
+      return `<button class="chip" data-p="${i}" aria-pressed="${sel.has(i)}" ${ok || ask ? "" : "disabled"}><i style="background:${p.color}"></i>${nameOf(i)}${ok ? "" : ask ? " ✉️" : " 🔒"}</button>`;
     }).join("")}</div>
-    <p class="muted small">🔒 = dort darfst du nicht eintragen</p>
+    <p class="muted small">${!edit && PERSONS.some((_, i) => !canWriteFor(i) && canAsk(i)) ? "✉️ = bekommt eine Anfrage und kann zu- oder absagen · " : ""}🔒 = dort darfst du nicht eintragen</p>
     <div class="row">
       <div><label for="f-date">Tag</label><input id="f-date" type="date" value="${d}"></div>
       <div><label for="f-hh">Uhrzeit</label>${timePicker(edit && !edit.allDay ? hhmm(edit.start) : "16:00", !!edit?.allDay)}</div>
@@ -1611,7 +1661,10 @@ function showAdd(date = new Date(), edit = null) {
     let title = $("#f-title").value.trim();
     if (!title) { err.textContent = "Bitte einen Titel eingeben."; return; }
     if (!sel.size) { err.textContent = "Bitte mindestens eine Person antippen."; return; }
-    const targets = targetsFor([...sel]);
+    // Personen, bei denen ich nicht eintragen darf, bekommen eine Anfrage
+    const fragen = edit ? [] : [...sel].filter(i => !(canWriteFor(i) || (i >= 5 && i <= 6 && targetsFor([5, 6]))) && canAsk(i));
+    fragen.forEach(i => sel.delete(i));
+    const targets = sel.size ? targetsFor([...sel]) : [];
     if (!targets) { err.textContent = "Für diese Auswahl darfst du keinen Termin eintragen."; return; }
     if (school === "exam") title = "Klassenarbeit " + title;
     if (school === "homework" && !/\bHÜ\b/.test(title)) title += " HÜ";
@@ -1633,6 +1686,16 @@ function showAdd(date = new Date(), edit = null) {
     }
     if (rep) body.recurrence = [rep];
     const btn = $("#f-save"); btn.disabled = true; btn.textContent = "Speichert …";
+    if (fragen.length) {
+      try {
+        const mit = [me, ...sel].filter((x, i, l) => l.indexOf(x) === i && x !== 0);
+        const aBody = { ...body, description: [body.description, `👥 Anfrage von ${nameOf(me)}${mit.length > 1 ? ` (mit ${mit.filter(x => x !== me).map(nameOf).join(", ")})` : ""}`].filter(Boolean).join("\n") };
+        delete aBody.recurrence;
+        await D.add("anfragen", { by: me, an: fragen, visibleTo: [me, ...fragen], body: aBody, antworten: {} });
+      } catch (e) { err.textContent = "Anfrage ging nicht: " + e.message; btn.disabled = false; btn.textContent = "Speichern"; fragen.forEach(i => sel.add(i)); return; }
+      if (!sel.size) { closeSheet(); render(); toast(`Anfrage an ${fragen.map(nameOf).join(", ")} geschickt ✉️`); return; }
+      setTimeout(() => toast(`Gespeichert ✓ – Anfrage an ${fragen.map(nameOf).join(", ")} geschickt ✉️`), 2400);
+    }
     if (edit) {
       try {
         if (state.mode === "demo") {
@@ -1740,6 +1803,10 @@ document.addEventListener("click", e => {
   if (t.closest("[data-close]") || t.id === "sheet") { closeSheet(); return; }
 
   if (t.closest("#settings")) { showSettings(); return; }
+  const aj = t.closest("[data-anf-ja],[data-anf-nein]");
+  if (aj) { aj.disabled = true; anfrageAntworten(aj.dataset.anfJa || aj.dataset.anfNein, !!aj.dataset.anfJa); return; }
+  const ad = t.closest("[data-anf-del]");
+  if (ad) { if (confirm("Anfrage zurückziehen?")) D.remove("anfragen", ad.dataset.anfDel).then(() => toast("Zurückgezogen")).catch(er => toast("Ging nicht: " + er.message)); return; }
   if (t.closest("#edit")) { const ev = state.editing; closeSheet(); setTimeout(() => showAdd(ev.start, ev), 220); return; }
   const hk = t.closest("[data-hwtick]");
   if (hk) {
