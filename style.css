@@ -660,3 +660,4 @@ body.sh-open{overflow:hidden}
 .anfb{display:flex;gap:6px;flex:none}
 .anfb .ja{background:#2E9E4F;color:#fff;border-color:#2E9E4F}
 .anfb .nein{background:transparent;color:var(--exam);border-color:var(--exam)}
+.pgrid.clamp.clamp3 .pev{-webkit-line-clamp:3}

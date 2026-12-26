@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.1";
+const VERSION = "7.2";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -786,7 +786,7 @@ function grid(days, lanes, week) {
   }
   const colorOf = (e, p) => MULTI_COLORS[(slotOf.get(e.refs[0].id + "|" + p) || 0) % MULTI_COLORS.length];
 
-  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""} ${wrapOn() || compact ? "wrap" : ""} ${compact ? "compact" : ""} ${compact && !wrapOn() ? "clamp" : ""}" style="--cols:${cols.length}">
+  let html = `<div class="pgrid ${week ? "pweek" : "pmonth"} ${cols.length > 4 ? "many" : ""} ${wrapOn() || compact ? "wrap" : ""} ${compact ? "compact" : ""} ${compact && !wrapOn() ? "clamp" + (week ? " clamp3" : "") : ""}" style="--cols:${cols.length}">
     ${compact ? "" : `<div class="prow phead"><div class="pdate"></div>${cols.map(p => `<div class="pname"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</div>`).join("")}</div>`}`;
   for (const d of days) {
     const todays = evs.filter(e => occursOn(e, d));
@@ -1403,6 +1403,8 @@ function fitGrid() {
   const h = Math.max(200, window.innerHeight - top - bottom - 8) + "px";
   // Woche: genau so hoch wie der Platz (7 Tage ohne Scrollen), Monat: höchstens so hoch
   if (g.classList.contains("pweek")) { g.style.height = h; g.style.maxHeight = ""; } else { g.style.maxHeight = h; g.style.height = ""; }
+  // Woche: Termine dürfen 3 Zeilen haben – passt das nicht ohne Scrollen, wieder auf 2 Zeilen
+  if (g.classList.contains("clamp3") && g.scrollHeight > g.clientHeight + 1) g.classList.remove("clamp3");
 }
 /** Messwerte zur Breite (für die Fehlersuche, angezeigt unter „?“) */
 function viewportInfo() {
