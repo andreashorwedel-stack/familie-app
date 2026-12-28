@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.3";
+const VERSION = "7.4";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1520,6 +1520,26 @@ addEventListener("popstate", () => {
   if (l) l.close();
 });
 
+// ---------- Tastatur ----------
+/** Tastatur offen: Fenster nur über den sichtbaren Bereich darüber legen, damit „Speichern“ erreichbar bleibt */
+function fitSheet() {
+  const s = $("#sheet"), vv = window.visualViewport;
+  if (!s || !vv) return;
+  const f = document.activeElement;
+  // Einmal offen, zählt nur noch die Höhe: sonst springt das Fenster beim Antippen eines Knopfs unter dem Finger weg
+  const tippt = s.classList.contains("kb") || !!f && s.contains(f) && f.matches("textarea, select, input:not([type=checkbox])");
+  // Je nach Browser schrumpft nur der sichtbare Bereich oder die ganze Seite
+  const kb = !s.hidden && tippt && vv.scale < 1.05 && screen.height - vv.height > screen.height * 0.3 && innerWidth <= innerHeight * 1.6;
+  const neu = kb && !s.classList.contains("kb");
+  s.classList.toggle("kb", kb);
+  s.style.top = kb ? vv.offsetTop + "px" : "";
+  s.style.height = kb ? vv.height + "px" : "";
+  if (neu) f.scrollIntoView({ block: "nearest" });
+}
+window.visualViewport?.addEventListener("resize", fitSheet);
+window.visualViewport?.addEventListener("scroll", fitSheet);
+document.addEventListener("focusin", fitSheet);
+
 function openSheet(html) {
   const s = $("#sheet");
   if (!layers.some(l => l.name === "sheet")) pushLayer("sheet", () => closeSheet(true));
@@ -1537,7 +1557,7 @@ function closeSheet(fromBack = false) {
   const s = $("#sheet");
   if (!fromBack) dropLayer("sheet");
   s.classList.remove("open");
-  setTimeout(() => { s.hidden = true; s.innerHTML = ""; }, 200);
+  setTimeout(() => { s.hidden = true; s.innerHTML = ""; fitSheet(); }, 200);
 }
 
 function showEvent(key) {

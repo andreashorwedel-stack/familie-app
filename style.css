@@ -661,3 +661,8 @@ body.sh-open{overflow:hidden}
 .anfb .ja{background:#2E9E4F;color:#fff;border-color:#2E9E4F}
 .anfb .nein{background:transparent;color:var(--exam);border-color:var(--exam)}
 .pgrid.clamp.clamp3 .pev{-webkit-line-clamp:3}
+/* Tastatur offen: Fenster beginnt ganz oben, die Knöpfe bleiben direkt über der Tastatur stehen */
+.sheet.kb{bottom:auto}
+.sheet.kb .sheet-body{box-sizing:border-box;height:100%;max-height:none;border-radius:0;padding-top:14px;padding-bottom:0}
+.sheet.kb .actions{position:sticky;bottom:0;z-index:3;margin-top:8px;padding:8px 0 10px;background:var(--panel)}
+.sheet.kb .err:empty{margin:0}
