@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.4";
+const VERSION = "7.5";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -83,10 +83,13 @@ const canTick = n => isParent() || mine(n) || (n.forPersons || []).includes(me);
 /** Zettel „jeder einzeln“: einen Haken pro Person; erledigt, wenn alle abgehakt haben */
 const perPerson = n => (n.forPersons || []).length > 1 && n.each !== false;
 const canTickFor = (n, p) => isParent() || mine(n) || p === me;
+/** Frage-Zettel: Antwort einer Person ({text, at}) oder undefined */
+const antwortVon = (n, p) => (n.antworten || {})[p];
 /** Wer bei einem Zettel noch nicht abgehakt hat (ohne mich) – an die kann erinnert werden. */
 const openFor = n => {
   if (!n || n.kind === "driver" || n.done) return [];
   const fp = n.forPersons || [];
+  if (n.kind === "frage") return fp.filter(p => !antwortVon(n, p) && p !== me);
   return (perPerson(n) ? fp.filter(p => !(n.doneFor || []).includes(p)) : fp).filter(p => p !== me);
 };
 /** „heute 17:40“, „gestern 8:05“, „Mo 3.12. 17:40“ */
@@ -598,7 +601,7 @@ function showSettings(which = lage()) {
         ${row("arbeit", "📝 Neue Klassenarbeit")}
         ${row("hue", "📚 Neue HÜ")}
         ${row("hausaufgabe", "✏️ Neue Hausaufgabe")}
-        ${row("zettel", "📌 Zettel: neu für mich / meiner abgehakt")}
+        ${row("zettel", "📌 Zettel und Fragen: neu für mich / abgehakt / beantwortet")}
         ${row("anfrage", "📅 Terminanfragen und Antworten")}
         ${isParent() ? row("fahrer", "🚗 Fahrer gesucht") : ""}
       </div>
@@ -1258,10 +1261,65 @@ function planText(text, wishId = null) {
 
 // ---------- Pinnwand ----------
 
+/** Frage-Zettel: alle Gefragten mit ihrer Antwort; wer gefragt ist, kann antworten und die Antwort ändern */
+function frageZettel(n, i) {
+  const fp = n.forPersons || [], gefragt = fp.includes(me), schon = gefragt && antwortVon(n, me);
+  return `<div class="note frage ${gefragt && !schon ? "forme" : ""}" style="--c:${PERSONS[n.by]?.color || "#888"};--r:0deg">
+      <span class="nfor">❓ ${esc(nameOf(n.by))} fragt</span>
+      <span class="nt">${esc(n.text)}</span>
+      <span class="antw">${fp.map(p => { const a = antwortVon(n, p);
+        return `<span class="${a ? "" : "offen"}" style="--p:${PERSONS[p].color}"><b>${esc(nameOf(p))}</b> ${a ? esc(a.text) : "⏳ noch keine Antwort"}</span>`; }).join("")}</span>
+      ${gefragt ? `<button class="${schon ? "bell" : "primary"}" data-antworten="${n.id}">${schon ? "Antwort ändern" : "Antworten"}</button>` : ""}
+      ${n.remindAt && openFor(n).length ? `<span class="nremind">🔔 ${esc(nameOf(n.remindBy))} hat erinnert · ${whenText(n.remindAt)}</span>` : ""}
+      ${isParent() && openFor(n).length ? `<button class="bell" data-remind="${n.id}">🔔 Erinnern</button>` : ""}
+      <span class="nby"><i style="background:${PERSONS[n.by]?.color || "#888"}"></i>von ${esc(nameOf(n.by))}${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Frage abnehmen">✕</button>` : ""}</span>
+    </div>`;
+}
+
+function addFrageSheet() {
+  // Nur Personen mit eigenem Konto können antworten; bei den Eltern sind alle Kinder vorausgewählt
+  const wer = [1, 2, 3, 4, 5, 6].filter(p => p !== me);
+  const sel = new Set(isParent() ? wer.filter(p => !PARENTS.includes(p)) : []);
+  openSheet(`<h2>❓ Frage stellen</h2>
+    <label for="q-text">Was möchtest du fragen?</label>
+    <textarea id="q-text" rows="3" maxlength="500" placeholder="z.B. Was wollt ihr am Samstag machen?"></textarea>
+    <label>Wer soll antworten? <small>(alle Gefragten sehen auch die Antworten der anderen)</small></label>
+    <div class="chips" id="q-for">${wer.map(p => `<button class="chip" data-for="${p}" aria-pressed="${sel.has(p)}"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</button>`).join("")}</div>
+    <p class="err" id="q-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="q-save">Fragen</button></div>`);
+  $("#q-for").onclick = e => { const b = e.target.closest("[data-for]"); if (!b) return; const p = +b.dataset.for; sel.has(p) ? sel.delete(p) : sel.add(p); b.setAttribute("aria-pressed", sel.has(p)); };
+  $("#q-save").onclick = async () => {
+    const text = $("#q-text").value.trim();
+    if (!text) { $("#q-err").textContent = "Bitte eine Frage eingeben."; return; }
+    if (!sel.size) { $("#q-err").textContent = "Bitte antippen, wer antworten soll."; return; }
+    const fp = [...sel].sort((a, b) => a - b);
+    $("#q-save").disabled = true;
+    try { await D.add("notes", { kind: "frage", text, by: me, done: false, forPersons: fp, visibleTo: [...new Set([...fp, me])], antworten: {} }); closeSheet(); toast("Frage angeheftet ✓"); }
+    catch (e) { $("#q-err").textContent = "Ging nicht: " + e.message; $("#q-save").disabled = false; }
+  };
+}
+
+function antwortSheet(id) {
+  const n = shared.notes.find(x => x.id === id);
+  if (!n) return;
+  openSheet(`<h2>Antworten</h2><label for="a-text">${esc(nameOf(n.by))} fragt</label><p class="fragetext">${esc(n.text)}</p>
+    <textarea id="a-text" rows="3" maxlength="500" placeholder="Deine Antwort" aria-label="Deine Antwort">${esc(antwortVon(n, me)?.text || "")}</textarea>
+    <p class="err" id="a-err"></p>
+    <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="a-save">Antworten</button></div>`);
+  $("#a-save").onclick = async () => {
+    const text = $("#a-text").value.trim();
+    if (!text) { $("#a-err").textContent = "Bitte eine Antwort eingeben."; return; }
+    $("#a-save").disabled = true;
+    // Nur das eigene Feld schreiben – gleichzeitige Antworten überschreiben sich so nicht
+    try { await D.update("notes", id, { ["antworten." + me]: { text, at: Date.now() } }); closeSheet(); toast("Antwort gespeichert ✓"); }
+    catch (e) { $("#a-err").textContent = "Ging nicht: " + e.message; $("#a-save").disabled = false; }
+  };
+}
+
 function viewNotes() {
   const driverReq = shared.notes.filter(n => n.kind === "driver" && !n.done).sort((a, b) => a.createdAt - b.createdAt);
   const notes = shared.notes.filter(n => n.kind !== "driver").sort((a, b) => (a.done - b.done) || (b.createdAt - a.createdAt));
-  let html = `<div class="pinbar"><button class="primary" id="addnote">+ Zettel</button><button class="primary alt" id="adddriver">🚗 Fahrer gesucht</button></div>`;
+  let html = `<div class="pinbar"><button class="primary" id="addnote">+ Zettel</button><button class="primary alt" id="addfrage">❓ Frage stellen</button><button class="primary alt" id="adddriver">🚗 Fahrer gesucht</button></div>`;
   const openNotes = isParent() ? notes.filter(n => openFor(n).length) : [];
   if (openNotes.length) {
     const kids = [...new Set(openNotes.flatMap(openFor))];
@@ -1274,7 +1332,7 @@ function viewNotes() {
         ${canEditItem(n) ? `<button class="mini x" data-delnote="${n.id}" aria-label="Erledigt">${n.driver ? "✓" : "✕"}</button>` : ""}
       </div>`).join("")}</div>`;
   }
-  html += notes.length ? `<div class="notes">${notes.map((n, i) => `
+  html += notes.length ? `<div class="notes">${notes.map((n, i) => n.kind === "frage" ? frageZettel(n, i) : `
     <div class="note ${n.done ? "done" : ""} ${(n.forPersons || []).includes(me) && !n.done && !(perPerson(n) && (n.doneFor || []).includes(me)) ? "forme" : ""}" style="--c:${PERSONS[(n.forPersons || [])[0] ?? n.by]?.color || "#888"};--r:${[-1.2, .8, -.4, 1][i % 4]}deg">
       ${(n.forPersons || []).length ? `<span class="nfor">für ${n.forPersons.map(p => `<b style="color:${PERSONS[p].color}">${esc(nameOf(p))}</b>`).join(", ")}</span>` : ""}
       ${perPerson(n) ? `<span class="nt">${esc(n.text)}</span>
@@ -1901,6 +1959,9 @@ document.addEventListener("click", e => {
   const di = t.closest("[data-dish]");
   if (di) { dishSheet(di.dataset.dish); return; }
   if (t.closest("#addnote")) { addNoteSheet("note"); return; }
+  if (t.closest("#addfrage")) { addFrageSheet(); return; }
+  const aw = t.closest("[data-antworten]");
+  if (aw) { antwortSheet(aw.dataset.antworten); return; }
   if (t.closest("#adddriver")) { addNoteSheet("driver"); return; }
   const plan = t.closest("[data-plan]");
   if (plan) { planWish(plan.dataset.plan); return; }

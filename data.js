@@ -137,9 +137,19 @@ export async function add(collection, data) {
   await fs.addDoc(fs.collection(db, collection), { ...data, byEmail: myEmail(), createdAt: fs.serverTimestamp() });
 }
 
+/** Demo-Speicher: „feld.schlüssel“ wie bei Firestore nur diesen einen Schlüssel ändern */
+function mitPfaden(x, data) {
+  const neu = { ...x };
+  for (const [k, v] of Object.entries(data)) {
+    const [f, sub] = k.split(".");
+    neu[f] = sub == null ? v : { ...(neu[f] || {}), [sub]: v };
+  }
+  return neu;
+}
+
 export async function update(collection, id, data) {
   if (backend === "demo") {
-    demoWrite(collection, (demoRead(collection) || []).map(x => x.id === id ? { ...x, ...data } : x)); return;
+    demoWrite(collection, (demoRead(collection) || []).map(x => x.id === id ? mitPfaden(x, data) : x)); return;
   }
   const { db, fs } = backend;
   await fs.updateDoc(fs.doc(db, collection, id), data);
