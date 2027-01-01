@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.6";
+const VERSION = "7.7";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1750,7 +1750,7 @@ function showAdd(date = new Date(), edit = null) {
     <label>Fahrdienst</label>
     <div class="chips" id="f-driver"><button class="chip" data-d="" aria-pressed="${!driver}">niemand</button>${[...new Set([...drivers(), ...(driver ? [driver] : [])])].map(x => `<button class="chip" data-d="${x}" aria-pressed="${driver === x}">🚗 ${x}</button>`).join("")}</div>
     ${edit ? "" : `<label for="f-rep">Wiederholen</label>
-    <select id="f-rep"><option value="">nie</option><option value="RRULE:FREQ=WEEKLY">jede Woche</option><option value="RRULE:FREQ=WEEKLY;INTERVAL=2">alle 2 Wochen</option></select>`}
+    <select id="f-rep"><option value="">nie</option><option value="RRULE:FREQ=WEEKLY">jede Woche</option><option value="RRULE:FREQ=WEEKLY;INTERVAL=2">alle 2 Wochen</option><option value="RRULE:FREQ=YEARLY">jedes Jahr</option></select>`}
     <label>Schule</label>
     <div class="chips" id="f-school">${[["normal", "normal", ""], ["homework", "HÜ", "hw"], ["exam", "Klassenarbeit", "ex"]].map(([k, l, c]) =>
       `<button class="chip ${c}" data-s="${k}" aria-pressed="${school === k}">${l}</button>`).join("")}</div>
