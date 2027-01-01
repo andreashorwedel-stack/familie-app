@@ -10,7 +10,7 @@ import { openBildWoche } from "./bildwoche.js";
 // Im versteckten Anmelde-Rahmen nichts starten (siehe index.html)
 if (window.__authFrame) throw new Error("Anmelde-Rahmen");
 
-const VERSION = "7.5";
+const VERSION = "7.6";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -1283,7 +1283,7 @@ function addFrageSheet() {
   openSheet(`<h2>❓ Frage stellen</h2>
     <label for="q-text">Was möchtest du fragen?</label>
     <textarea id="q-text" rows="3" maxlength="500" placeholder="z.B. Was wollt ihr am Samstag machen?"></textarea>
-    <label>Wer soll antworten? <small>(alle Gefragten sehen auch die Antworten der anderen)</small></label>
+    <label>Wer soll antworten? <small>(alle Gefragten sehen auch die Antworten der anderen; am Tablet kann jeder mitlesen)</small></label>
     <div class="chips" id="q-for">${wer.map(p => `<button class="chip" data-for="${p}" aria-pressed="${sel.has(p)}"><i style="background:${PERSONS[p].color}"></i>${esc(nameOf(p))}</button>`).join("")}</div>
     <p class="err" id="q-err"></p>
     <div class="actions"><button data-close>Abbrechen</button><button class="primary" id="q-save">Fragen</button></div>`);
@@ -1373,7 +1373,7 @@ function addNoteSheet(kind) {
   openSheet(`<h2>${driver ? "🚗 Fahrer gesucht" : "Neuer Zettel"}</h2>
     <label for="n-text">${driver ? "Wohin und wann?" : "Was soll auf den Zettel?"}</label>
     <textarea id="n-text" rows="3" placeholder="${driver ? "z.B. Training Donnerstag 17:00, zurück 18:30" : "z.B. Zimmer aufräumen"}"></textarea>
-    ${driver ? "" : `<label>Für wen? <small>(optional – dann sehen und abhaken nur diese Personen und die Eltern, und sie bekommen eine Nachricht)</small></label>
+    ${driver ? "" : `<label>Für wen? <small>(optional – dann bekommen nur diese Personen den Zettel aufs Handy, mit Nachricht. Am Tablet können ihn alle lesen)</small></label>
     <div class="chips" id="n-for">${PERSONS.map((p, i) => i === 0 ? "" : `<button class="chip" data-for="${i}" aria-pressed="false"><i style="background:${p.color}"></i>${esc(nameOf(i))}</button>`).join("")}</div>
     <div class="seg eachwahl" id="n-each" hidden><button data-each="1" aria-pressed="true">☑☑ Jeder einzeln</button><button data-each="0" aria-pressed="false">☑ Einer reicht</button></div>`}
     <p class="err" id="n-err"></p>
